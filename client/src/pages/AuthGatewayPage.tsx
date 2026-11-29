@@ -438,19 +438,19 @@ export const AuthGatewayPage: React.FC<AuthGatewayPageProps> = ({ initialMode = 
         </div>
       </header>
 
-      {/* Main Split Workspace */}
-      <div className="flex-1 w-full max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        {/* LEFT COLUMN: Editorial Video Studio Visual + Subtle Animation + Text */}
+      {/* Main Split Workspace: mobile stacks Hero/Image on top (order-1) + Form below (order-2); desktop keeps side-by-side */}
+      <div className="flex-1 w-full max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-start lg:items-stretch content-start lg:content-normal">
+        {/* LEFT COLUMN (Desktop) / TOP HERO (Phone): Editorial Video Studio Visual + Subtle Animation + Text */}
         <section
           aria-label="Connectly Workspace Preview"
-          className="order-2 lg:order-1 lg:col-span-6 px-4 sm:px-8 lg:px-10 xl:px-12 pt-2 pb-7 sm:py-6 lg:py-8 flex flex-col justify-center lg:border-r border-[#DDDAD0]/80 dark:border-[#2B3038]/80"
+          className="order-1 lg:order-1 lg:col-span-6 w-full px-4 sm:px-8 lg:px-10 xl:px-12 pt-5 pb-3 sm:py-6 lg:py-8 flex flex-col justify-center lg:border-r border-[#DDDAD0]/80 dark:border-[#2B3038]/80"
         >
-          <div className="w-full max-w-[500px] lg:max-w-xl mx-auto space-y-4">
+          <div className="w-full max-w-[500px] lg:max-w-xl mx-auto space-y-3.5 sm:space-y-4">
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-2"
+              className="space-y-2 text-left"
             >
               <h1 className="font-display text-[1.65rem] sm:text-4xl lg:text-[2.45rem] font-semibold tracking-[-0.03em] leading-[1.12] text-[#1F2428] dark:text-[#EAECEE]">
                 {AUTH_SHOWCASE_COPY.headlineTop}{' '}
@@ -567,10 +567,10 @@ export const AuthGatewayPage: React.FC<AuthGatewayPageProps> = ({ initialMode = 
           </div>
         </section>
 
-        {/* RIGHT COLUMN: Sign In / Create Account Workspace */}
+        {/* RIGHT COLUMN (Desktop) / BOTTOM CARD (Phone): Sign In / Create Account Workspace */}
         <main
           id="main-content"
-          className="order-1 lg:order-2 lg:col-span-6 px-4 sm:px-8 lg:px-10 xl:px-12 py-5 sm:py-6 lg:py-8 flex flex-col justify-center outline-none"
+          className="order-2 lg:order-2 lg:col-span-6 w-full px-4 sm:px-8 lg:px-10 xl:px-12 pt-3 pb-7 sm:py-6 lg:py-8 flex flex-col justify-center outline-none"
         >
           <div id="main-auth-form" className="w-full max-w-[500px] mx-auto">
             <div className="bg-[#FAF9F6] dark:bg-[#1C1F24] rounded-2xl border border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-lg p-5 sm:p-7">

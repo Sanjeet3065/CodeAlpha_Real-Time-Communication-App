@@ -55,5 +55,9 @@ describe('Split Auth Gateway — Content, Animation Spec & Routing Contract', ()
     assert.ok(gatewaySource.includes('max-w-[500px]'));
     assert.ok(gatewaySource.includes('<Label htmlFor="login-password"'));
     assert.ok(!gatewaySource.includes('Confirm password'));
+    assert.ok(
+      gatewaySource.includes('order-1 lg:order-1') && gatewaySource.includes('order-2 lg:order-2'),
+      'Mobile must stack hero/image above auth form while preserving desktop side-by-side layout'
+    );
   });
 });
