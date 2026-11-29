@@ -233,6 +233,13 @@ export class MeetingRealtimeHub {
 
     io.on('connection', (socket: Socket) => {
       const userData = socket.data as SocketUserData;
+      socket.on('error', (err: Error) => {
+        logger.warn('[Socket.IO] Socket runtime error handled safely', {
+          socketId: socket.id,
+          userId: userData?.userId || null,
+          message: err instanceof Error ? err.message : 'Socket error',
+        });
+      });
       if (userData?.userId) {
         socket.join(this.userGlobalChannel(userData.userId));
       }
@@ -654,7 +661,7 @@ export class MeetingRealtimeHub {
             const normalized = normalizeMeetingCode(rawCode);
             if (!normalized) return;
             const meeting = await Meeting.findOne({ meetingCode: normalized })
-              .select('_id status expiresAt')
+              .select('_id status expiresAt settings')
               .lean();
             if (!meeting) return;
             const meetingId = meeting._id.toString();
@@ -677,9 +684,15 @@ export class MeetingRealtimeHub {
               admissionStatus: 'ADMITTED',
               ...(typeof subscribedEpoch === 'number' ? { tokenEpoch: subscribedEpoch } : {}),
             })
-              .select('_id')
+              .select('_id role')
               .lean();
             if (!admittedParticipant) {
+              return;
+            }
+            const canPublishCursor =
+              admittedParticipant.role === 'host' ||
+              Boolean((meeting as { settings?: { allowParticipantWhiteboard?: boolean } }).settings?.allowParticipantWhiteboard);
+            if (!canPublishCursor) {
               return;
             }
 

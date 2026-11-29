@@ -401,6 +401,16 @@ export class LiveKitRoomController {
       } catch {
         // ignore track stop errors during teardown
       }
+      try {
+        const mediaStreamTrack = (
+          pub.track as unknown as { mediaStreamTrack?: MediaStreamTrack } | undefined
+        )?.mediaStreamTrack;
+        if (mediaStreamTrack && mediaStreamTrack.readyState !== 'ended') {
+          mediaStreamTrack.stop();
+        }
+      } catch {
+        // ignore native MediaStreamTrack stop errors during teardown
+      }
     }
   }
 
@@ -884,6 +894,7 @@ export class LiveKitRoomController {
           enabled && targetDeviceId ? { deviceId: targetDeviceId } : undefined
         );
         if (this.isDisposed || attemptId !== this.attemptCounter || this.activeRoom !== room) {
+          this.stopLocalRoomTracks(room);
           return false;
         }
         this.intendedMicEnabled = enabled;
@@ -958,6 +969,7 @@ export class LiveKitRoomController {
             : undefined
         );
         if (this.isDisposed || attemptId !== this.attemptCounter || this.activeRoom !== room) {
+          this.stopLocalRoomTracks(room);
           return false;
         }
         this.intendedCameraEnabled = enabled;
@@ -1050,6 +1062,7 @@ export class LiveKitRoomController {
         );
 
         if (this.isDisposed || attemptId !== this.attemptCounter || this.activeRoom !== room) {
+          this.stopLocalRoomTracks(room);
           return false;
         }
 
@@ -1142,6 +1155,7 @@ export class LiveKitRoomController {
       try {
         await room.switchActiveDevice(kind, deviceId);
         if (this.isDisposed || attemptId !== this.attemptCounter || this.activeRoom !== room) {
+          this.stopLocalRoomTracks(room);
           return false;
         }
         this.activeDeviceIds[kind] = deviceId;

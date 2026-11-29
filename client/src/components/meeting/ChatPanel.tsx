@@ -16,6 +16,7 @@ import {
   Download,
   PenTool,
 } from 'lucide-react';
+import { sanitizeDownloadFilename } from '@/utils/filename';
 import type { ChatMessage } from '@/types/chat';
 
 const WHITEBOARD_FILE_TOKEN_REGEX = /\[\[wb-file:([^|\]]+)\|([^\]]+)\]\]/;
@@ -243,8 +244,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 {(() => {
                   const match = WHITEBOARD_FILE_TOKEN_REGEX.exec(msg.content);
                   if (!match || !isHost) return msg.content;
-                  const [, wbFileId, wbFilename] = match;
+                  const [, wbFileId, rawWbFilename] = match;
                   if (!/^[a-fA-F0-9]{24}$/.test(wbFileId)) return msg.content;
+                  const wbFilename = sanitizeDownloadFilename(rawWbFilename);
                   const bodyText = msg.content.replace(WHITEBOARD_FILE_TOKEN_REGEX, '').trim();
                   return (
                     <div className="space-y-2">

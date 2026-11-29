@@ -23,6 +23,7 @@ import {
 } from '../schemas/file.schema.js';
 import {
   validateStorageArchive,
+  validateLocalFileArchive,
   validateOpenXmlPackage,
   validateZipPayloadSecurity,
 } from '../utils/archiveValidation.js';
@@ -41,6 +42,7 @@ export const FILE_UPLOAD_RATE_LIMIT_MAX_UPLOADS = 15; // 15 uploads per minute
 
 export const FILE_DOWNLOAD_RATE_LIMIT_WINDOW_MS = 60000; // 1 minute
 export const FILE_DOWNLOAD_RATE_LIMIT_MAX_DOWNLOADS = 60; // 60 downloads per minute
+export const MAX_FILES_PER_MEETING = 100;
 
 export interface DirectUploadPayload {
   buffer?: Buffer;
@@ -116,10 +118,30 @@ export class FileService {
     return { meeting, participant };
   }
 
+  private async assertMeetingFileQuotaAvailable(meetingId: Types.ObjectId): Promise<void> {
+    const activeCount = await SharedFile.countDocuments({
+      meetingId,
+      isDeleted: false,
+      status: { $in: ['PENDING', 'AVAILABLE'] },
+    });
+    if (activeCount >= MAX_FILES_PER_MEETING) {
+      throw new BadRequestError(
+        `This meeting has reached the maximum limit of ${MAX_FILES_PER_MEETING} shared files.`,
+        'MEETING_FILE_QUOTA_EXCEEDED'
+      );
+    }
+  }
+
   /**
    * Validates file metadata and binary magic bytes strictly before storage.
    */
-  private validateFileSecurity(filename: string, mimeType: string, sizeBytes: number, bufferSample?: Buffer) {
+  private validateFileSecurity(
+    filename: string,
+    mimeType: string,
+    sizeBytes: number,
+    bufferSample?: Buffer,
+    options?: { skipArchiveStructureValidation?: boolean }
+  ) {
     if (!filename || filename.trim().length === 0) {
       throw new BadRequestError('Filename cannot be empty.', 'INVALID_FILENAME');
     }
@@ -165,10 +187,12 @@ export class FileService {
         );
       }
 
-      if (['docx', 'xlsx', 'pptx'].includes(ext)) {
-        validateOpenXmlPackage(bufferSample, ext);
-      } else if (ext === 'zip') {
-        validateZipPayloadSecurity(bufferSample);
+      if (!options?.skipArchiveStructureValidation) {
+        if (['docx', 'xlsx', 'pptx'].includes(ext)) {
+          validateOpenXmlPackage(bufferSample, ext);
+        } else if (ext === 'zip') {
+          validateZipPayloadSecurity(bufferSample);
+        }
       }
     }
 
@@ -207,6 +231,13 @@ export class FileService {
       );
     }
 
+    await this.assertMeetingFileQuotaAvailable(meeting._id).catch(async (err) => {
+      if (uploadPayload.tempFilePath) {
+        await fs.promises.unlink(uploadPayload.tempFilePath).catch(() => {});
+      }
+      throw err;
+    });
+
     let bufferSample: Buffer | undefined = uploadPayload.buffer;
     let actualSize = uploadPayload.size;
 
@@ -225,13 +256,20 @@ export class FileService {
         }
       }
 
-      // Security, magic bytes & OpenXML validation
-      const { ext, normalizedMime, sanitizedName } = this.validateFileSecurity(
+      // Security, magic bytes & OpenXML validation (temp disk uploads validate full tail/CD cleanly)
+      await this.assertMeetingFileQuotaAvailable(meeting._id);
+
+    const { ext, normalizedMime, sanitizedName } = this.validateFileSecurity(
         uploadPayload.originalname,
         uploadPayload.mimetype,
         actualSize,
-        bufferSample
+        bufferSample,
+        { skipArchiveStructureValidation: Boolean(uploadPayload.tempFilePath) }
       );
+
+      if (uploadPayload.tempFilePath && ['zip', 'docx', 'xlsx', 'pptx'].includes(ext)) {
+        await validateLocalFileArchive(uploadPayload.tempFilePath, actualSize, ext);
+      }
 
       const fileObjectId = new Types.ObjectId();
       const storageKey = `meetings/${meetingIdStr}/${fileObjectId.toString()}/${sanitizedName}`;
@@ -344,6 +382,10 @@ export class FileService {
         'RATE_LIMIT_EXCEEDED'
       );
     }
+
+    await this.assertMeetingFileQuotaAvailable(meeting._id);
+
+    await this.assertMeetingFileQuotaAvailable(meeting._id);
 
     const { ext, normalizedMime, sanitizedName } = this.validateFileSecurity(
       input.filename,

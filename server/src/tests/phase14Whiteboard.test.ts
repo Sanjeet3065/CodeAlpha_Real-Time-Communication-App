@@ -121,7 +121,7 @@ describe('Phase 14 Collaborative Whiteboard Test Suite', () => {
       const meetRes = await meetingService.createMeeting(hostUser._id.toString(), {
         title: 'Phase 14 Collaborative Whiteboard Meeting',
         maxParticipants: 10,
-        settings: { waitingRoomEnabled: true },
+        settings: { waitingRoomEnabled: true, allowParticipantWhiteboard: true },
       });
       meetingCode = meetRes.meeting.meetingCode;
       meetingId = meetRes.meeting.id;

@@ -81,3 +81,11 @@ export const livekitTokenLimiter = rateLimit({
   legacyHeaders: false,
   message: createRateLimitMessage('Too many media token requests. Please wait a moment and try again.'),
 });
+
+export const meetingLookupLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 60, // Limits room-code enumeration / pre-join lookup probing per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: createRateLimitMessage('Too many meeting lookup requests. Please slow down and try again.'),
+});

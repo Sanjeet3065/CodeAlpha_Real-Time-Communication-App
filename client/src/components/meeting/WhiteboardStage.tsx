@@ -25,6 +25,7 @@ export interface WhiteboardStageProps {
   currentUserId: string;
   currentUserName: string;
   isHost: boolean;
+  canEditWhiteboard?: boolean;
   isLiveKitConnected: boolean;
   onShareNotesToChat?: (payload: { imageBlob: Blob; summaryText: string }) => Promise<void>;
   onClose: () => void;
@@ -51,6 +52,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   currentUserId,
   currentUserName,
   isHost,
+  canEditWhiteboard,
   isLiveKitConnected,
   onShareNotesToChat,
   onClose,
@@ -301,7 +303,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           remoteCursors={whiteboard.remoteCursors}
           currentUserId={currentUserId}
           currentUserName={currentUserName}
-          readOnly={!isHost}
+          readOnly={!(canEditWhiteboard ?? isHost)}
         />
 
         {/* Floating Toolbar Dock */}
@@ -322,7 +324,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             onClearBoard={whiteboard.clearBoard}
             canClearBoard={isHost && whiteboard.canClearBoard}
             onExportPng={handleExportPng}
-            readOnly={!isHost}
+            readOnly={!(canEditWhiteboard ?? isHost)}
             onShareToChat={isHost && onShareNotesToChat ? () => void handleShareToChat() : undefined}
             isSharingToChat={isSharingToChat}
           />

@@ -3,6 +3,7 @@
  */
 
 import { fetchWithAuth, authStorage, ApiError } from './authApi.ts';
+import { sanitizeDownloadFilename } from '../utils/filename.ts';
 import type {
   SharedFile,
   ListMeetingFilesQuery,
@@ -317,15 +318,19 @@ export const fileApi = {
       throw await parseFileResponse(res);
     }
 
+    const safeFilename = sanitizeDownloadFilename(filename);
     const blob = await res.blob();
     const downloadUrl = window.URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = downloadUrl;
-    anchor.download = filename;
+    anchor.download = safeFilename;
+    anchor.rel = 'noopener noreferrer';
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
-    window.URL.revokeObjectURL(downloadUrl);
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(downloadUrl);
+    }, 10_000);
   },
 
   /**

@@ -19,6 +19,7 @@ export interface IMeetingSettings {
   allowCoHostAdmit: boolean;
   allowCoHostRemove: boolean;
   allowCoHostLock: boolean;
+  allowParticipantWhiteboard?: boolean;
 }
 
 export interface IMeetingAuditEntry {
@@ -81,6 +82,7 @@ const MeetingSettingsSchema = new Schema<IMeetingSettings>(
     allowCoHostAdmit: { type: Boolean, required: true, default: true },
     allowCoHostRemove: { type: Boolean, required: true, default: true },
     allowCoHostLock: { type: Boolean, required: true, default: false },
+    allowParticipantWhiteboard: { type: Boolean, required: true, default: false },
   },
   { _id: false }
 );
@@ -205,6 +207,7 @@ const MeetingSchema = new Schema<IMeeting>(
         allowCoHostAdmit: true,
         allowCoHostRemove: true,
         allowCoHostLock: false,
+        allowParticipantWhiteboard: false,
       }),
     },
     scheduledStartAt: {

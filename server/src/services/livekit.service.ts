@@ -289,6 +289,7 @@ export class LiveKitService {
     maxParticipants: number;
     tokenEpoch?: number;
     sessionId?: string | null;
+    maxTtlSeconds?: number;
     gatewayUrl?: string;
     requestId?: string;
     provisionRoom?: boolean;
@@ -356,11 +357,18 @@ export class LiveKitService {
       );
     }
 
+    const effectiveTtlSeconds =
+      typeof params.maxTtlSeconds === 'number' &&
+      Number.isFinite(params.maxTtlSeconds) &&
+      params.maxTtlSeconds > 0
+        ? Math.min(cfg.tokenTtlSeconds, Math.max(1, Math.floor(params.maxTtlSeconds)))
+        : cfg.tokenTtlSeconds;
+
     try {
       const accessToken = new AccessToken(cfg.apiKey, cfg.apiSecret, {
         identity: participantIdentity,
         name: params.displayName,
-        ttl: cfg.tokenTtlSeconds,
+        ttl: effectiveTtlSeconds,
         metadata: JSON.stringify({
           role: params.role,
           meetingId: params.meetingId,
@@ -371,7 +379,7 @@ export class LiveKitService {
       accessToken.addGrant(grant);
 
       const jwt = await accessToken.toJwt();
-      const expiresAt = new Date(Date.now() + cfg.tokenTtlSeconds * 1000).toISOString();
+      const expiresAt = new Date(Date.now() + effectiveTtlSeconds * 1000).toISOString();
 
       logger.info('[LiveKit] Issued short-lived room access token', {
         requestId: params.requestId,
@@ -380,7 +388,7 @@ export class LiveKitService {
         participantIdentity,
         role: params.role,
         tokenEpoch,
-        ttlSeconds: cfg.tokenTtlSeconds,
+        ttlSeconds: effectiveTtlSeconds,
         viaSignalGateway: clientLivekitUrl !== cfg.url,
       });
 
@@ -390,7 +398,7 @@ export class LiveKitService {
         roomName,
         participantIdentity,
         expiresAt,
-        ttlSeconds: cfg.tokenTtlSeconds,
+        ttlSeconds: effectiveTtlSeconds,
         role: params.role,
         permissions,
       };

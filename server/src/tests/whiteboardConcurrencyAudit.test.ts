@@ -61,7 +61,7 @@ describe('Whiteboard Cross-Instance Concurrency & Mutex Audit Suite', () => {
       startedAt: now,
       expiresAt,
       maxParticipants: 60,
-      settings: { waitingRoomEnabled: false },
+      settings: { waitingRoomEnabled: false, allowParticipantWhiteboard: true },
     });
     meetingMongoId = meeting._id;
 

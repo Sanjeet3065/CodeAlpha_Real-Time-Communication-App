@@ -516,6 +516,9 @@ export const MeetingRoomPage: React.FC = () => {
 
   const currentRole: ParticipantRole = self?.role ?? 'participant';
   const isHost = currentRole === 'host';
+  const canEditWhiteboard = Boolean(
+    isHost || meeting?.settings?.allowParticipantWhiteboard
+  );
   const canManageWaitingRoom = Boolean(
     meeting && (isHost || (currentRole === 'co-host' && meeting.settings.allowCoHostAdmit))
   );
@@ -1118,6 +1121,7 @@ export const MeetingRoomPage: React.FC = () => {
               currentUserId={self.userId}
               currentUserName={self.displayName}
               isHost={isHost}
+              canEditWhiteboard={canEditWhiteboard}
               isLiveKitConnected={livekit.status === 'connected'}
               onShareNotesToChat={isHost ? handleShareWhiteboardNotesToChat : undefined}
               onClose={handleCloseWhiteboard}

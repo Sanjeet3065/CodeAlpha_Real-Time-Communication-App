@@ -69,6 +69,7 @@ export interface SerializedScheduledMeeting {
     allowCoHostAdmit: boolean;
     allowCoHostRemove: boolean;
     allowCoHostLock: boolean;
+    allowParticipantWhiteboard: boolean;
   };
   cancelledAt: string | null;
   cancelledBy?: string | null;
@@ -120,7 +121,8 @@ export class SchedulingService {
    * Helper to serialize a scheduled meeting document safely.
    */
   private async serializeScheduledMeeting(
-    meeting: IMeeting
+    meeting: IMeeting,
+    viewer?: { userId: string; email?: string }
   ): Promise<SerializedScheduledMeeting> {
     const host = await User.findById(meeting.hostId).select('firstName lastName email');
     const hostName = host ? `${host.firstName} ${host.lastName}`.trim() : 'Unknown Host';
@@ -133,6 +135,17 @@ export class SchedulingService {
         (meeting.scheduledEndAt.getTime() - meeting.scheduledStartAt.getTime()) / 60000
       );
     }
+
+    const viewerIsHost =
+      !viewer || (Types.ObjectId.isValid(viewer.userId) && meeting.hostId.equals(new Types.ObjectId(viewer.userId)));
+    const viewerEmail = viewer?.email?.toLowerCase().trim();
+    const visibleInvitees = viewerIsHost
+      ? meeting.invitees || []
+      : (meeting.invitees || []).filter(
+          (inv) =>
+            (inv.userId && inv.userId.toString() === viewer?.userId) ||
+            (viewerEmail && inv.email.toLowerCase() === viewerEmail)
+        );
 
     return {
       id: meeting._id.toString(),
@@ -151,7 +164,7 @@ export class SchedulingService {
       scheduledEndAt: meeting.scheduledEndAt ? meeting.scheduledEndAt.toISOString() : null,
       scheduledTimeZone: meeting.scheduledTimeZone || 'UTC',
       durationMinutes,
-      invitees: (meeting.invitees || []).map((inv) => ({
+      invitees: visibleInvitees.map((inv) => ({
         email: inv.email,
         userId: inv.userId ? inv.userId.toString() : null,
         name: inv.name || null,
@@ -163,6 +176,7 @@ export class SchedulingService {
         allowCoHostAdmit: meeting.settings.allowCoHostAdmit,
         allowCoHostRemove: meeting.settings.allowCoHostRemove,
         allowCoHostLock: meeting.settings.allowCoHostLock,
+        allowParticipantWhiteboard: Boolean(meeting.settings.allowParticipantWhiteboard),
       },
       cancelledAt: meeting.cancelledAt ? meeting.cancelledAt.toISOString() : null,
       cancelledBy: meeting.cancelledBy ? meeting.cancelledBy.toString() : null,
@@ -250,6 +264,7 @@ export class SchedulingService {
             allowCoHostAdmit: input.settings?.allowCoHostAdmit ?? true,
             allowCoHostRemove: input.settings?.allowCoHostRemove ?? true,
             allowCoHostLock: input.settings?.allowCoHostLock ?? false,
+            allowParticipantWhiteboard: input.settings?.allowParticipantWhiteboard ?? false,
           },
           scheduledStartAt: startAt,
           scheduledEndAt: endAt,
@@ -364,7 +379,7 @@ export class SchedulingService {
       }
     }
 
-    return this.serializeScheduledMeeting(meeting);
+    return this.serializeScheduledMeeting(meeting, { userId, email: user.email });
   }
 
   /**
@@ -420,6 +435,9 @@ export class SchedulingService {
       }
       if (input.settings.allowCoHostLock !== undefined) {
         setFields['settings.allowCoHostLock'] = input.settings.allowCoHostLock;
+      }
+      if (input.settings.allowParticipantWhiteboard !== undefined) {
+        setFields['settings.allowParticipantWhiteboard'] = input.settings.allowParticipantWhiteboard;
       }
     }
 
@@ -847,7 +865,9 @@ export class SchedulingService {
       Meeting.countDocuments(filter),
     ]);
 
-    const meetings = await Promise.all(docs.map((d) => this.serializeScheduledMeeting(d)));
+    const meetings = await Promise.all(
+      docs.map((d) => this.serializeScheduledMeeting(d, { userId, email: user.email }))
+    );
 
     return {
       meetings,

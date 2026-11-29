@@ -12,6 +12,7 @@
  * - Cross-checking of local file headers against central directory records (ARCHIVE_HEADER_MISMATCH)
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { BadRequestError } from './errors.js';
 import { DANGEROUS_EXTENSIONS } from '../schemas/file.schema.js';
@@ -367,24 +368,91 @@ export function inspectZipArchive(buffer: Buffer): ArchiveValidationResult {
  * Performs bounded byte-range reads to locate EOCD at archive tail, parse Central Directory,
  * and cross-check local file headers without reading the entire archive into memory.
  */
-export async function validateStorageArchive(
-  storageProvider: IStorageProvider,
-  storageKey: string,
+interface ArchiveByteReader {
+  readRange(start: number, endInclusive: number): Promise<Buffer>;
+}
+
+function assertArchiveFormatSecurity(entries: ZipEntryInfo[], extension: string): void {
+  const normalizedExt = extension.toLowerCase().replace(/^\./, '');
+
+  if (normalizedExt === 'zip') {
+    for (const entry of entries) {
+      if (entry.isDirectory) continue;
+      const fileExt = path.extname(entry.filename).toLowerCase().replace(/^\./, '');
+      if (DANGEROUS_EXTENSIONS.includes(fileExt)) {
+        throw new BadRequestError(
+          `ZIP archive contains prohibited executable file type (.${fileExt}): ${entry.filename}`,
+          'DANGEROUS_FILE_IN_ARCHIVE'
+        );
+      }
+    }
+    return;
+  }
+
+  if (['docx', 'xlsx', 'pptx'].includes(normalizedExt)) {
+    const filenames = entries.map((e) => e.filename.replace(/\\/g, '/'));
+
+    const hasContentTypes = filenames.some(
+      (f) => f === '[Content_Types].xml' || f.endsWith('/[Content_Types].xml')
+    );
+    if (!hasContentTypes) {
+      throw new BadRequestError(
+        `File is not a valid ${normalizedExt.toUpperCase()} document (missing [Content_Types].xml).`,
+        'INVALID_DOCUMENT_STRUCTURE'
+      );
+    }
+
+    for (const entry of entries) {
+      if (entry.isDirectory) continue;
+      const normalizedName = entry.filename.replace(/\\/g, '/').toLowerCase();
+      const fileExt = path.extname(normalizedName).replace(/^\./, '');
+      if (DANGEROUS_EXTENSIONS.includes(fileExt) || normalizedName.endsWith('/vbaproject.bin') || normalizedName === 'vbaproject.bin') {
+        throw new BadRequestError(
+          `${normalizedExt.toUpperCase()} package contains prohibited active/macro content: ${entry.filename}`,
+          'DANGEROUS_FILE_IN_ARCHIVE'
+        );
+      }
+    }
+
+    if (normalizedExt === 'docx') {
+      const hasWord = filenames.some((f) => f.startsWith('word/'));
+      if (!hasWord) {
+        throw new BadRequestError(
+          'Word document does not contain required word/ document parts.',
+          'INVALID_DOCUMENT_STRUCTURE'
+        );
+      }
+    } else if (normalizedExt === 'xlsx') {
+      const hasXl = filenames.some((f) => f.startsWith('xl/'));
+      if (!hasXl) {
+        throw new BadRequestError(
+          'Excel workbook does not contain required xl/ workbook parts.',
+          'INVALID_DOCUMENT_STRUCTURE'
+        );
+      }
+    } else if (normalizedExt === 'pptx') {
+      const hasPpt = filenames.some((f) => f.startsWith('ppt/'));
+      if (!hasPpt) {
+        throw new BadRequestError(
+          'PowerPoint presentation does not contain required ppt/ presentation parts.',
+          'INVALID_DOCUMENT_STRUCTURE'
+        );
+      }
+    }
+  }
+}
+
+async function validateArchiveWithReader(
+  reader: ArchiveByteReader,
   totalSizeBytes: number,
-  extension: string,
-  versionId?: string
+  extension: string
 ): Promise<ArchiveValidationResult> {
   if (totalSizeBytes < 22) {
     throw new BadRequestError('Invalid or truncated archive payload.', 'CORRUPTED_ARCHIVE');
   }
 
   // 1. Verify initial magic bytes
-  const headerBuf = await storageProvider.readByteRange(
-    storageKey,
-    0,
-    Math.min(totalSizeBytes, 4) - 1,
-    versionId
-  );
+  const headerBuf = await reader.readRange(0, Math.min(totalSizeBytes, 4) - 1);
   if (headerBuf.length < 4) {
     throw new BadRequestError('Invalid or truncated archive payload.', 'CORRUPTED_ARCHIVE');
   }
@@ -396,22 +464,12 @@ export async function validateStorageArchive(
   // 2. Read tail to locate End of Central Directory (EOCD)
   const tailLength = Math.min(totalSizeBytes, 65557);
   const tailOffsetInFile = totalSizeBytes - tailLength;
-  const tailBuffer = await storageProvider.readByteRange(
-    storageKey,
-    tailOffsetInFile,
-    totalSizeBytes - 1,
-    versionId
-  );
+  const tailBuffer = await reader.readRange(tailOffsetInFile, totalSizeBytes - 1);
 
   const eocd = findEocdInTail(tailBuffer, tailOffsetInFile);
 
   // 3. Read Central Directory through bounded range read
-  const cdBuffer = await storageProvider.readByteRange(
-    storageKey,
-    eocd.cdOffset,
-    eocd.cdOffset + eocd.cdSize - 1,
-    versionId
-  );
+  const cdBuffer = await reader.readRange(eocd.cdOffset, eocd.cdOffset + eocd.cdSize - 1);
 
   const { entries, totalCompressedSize, totalUncompressedSize } = parseCentralDirectoryBuffer(
     cdBuffer,
@@ -446,12 +504,7 @@ export async function validateStorageArchive(
   // 5. Cross-check local file headers for ALL entries (DEF-13-09 residual)
   for (const entry of entries) {
     const loc = entry.localHeaderOffset;
-    const localHeaderBuf = await storageProvider.readByteRange(
-      storageKey,
-      loc,
-      loc + 30 + entry.nameLen - 1,
-      versionId
-    );
+    const localHeaderBuf = await reader.readRange(loc, loc + 30 + entry.nameLen - 1);
 
     if (localHeaderBuf.length < 30 + entry.nameLen) {
       throw new BadRequestError('Truncated local header in archive.', 'MALFORMED_LOCAL_HEADER');
@@ -474,58 +527,7 @@ export async function validateStorageArchive(
   }
 
   // 6. Format-specific security validation
-  const normalizedExt = extension.toLowerCase().replace(/^\./, '');
-
-  if (normalizedExt === 'zip') {
-    for (const entry of entries) {
-      if (entry.isDirectory) continue;
-      const fileExt = path.extname(entry.filename).toLowerCase().replace(/^\./, '');
-      if (DANGEROUS_EXTENSIONS.includes(fileExt)) {
-        throw new BadRequestError(
-          `ZIP archive contains prohibited executable file type (.${fileExt}): ${entry.filename}`,
-          'DANGEROUS_FILE_IN_ARCHIVE'
-        );
-      }
-    }
-  } else if (['docx', 'xlsx', 'pptx'].includes(normalizedExt)) {
-    const filenames = entries.map((e) => e.filename.replace(/\\/g, '/'));
-
-    const hasContentTypes = filenames.some(
-      (f) => f === '[Content_Types].xml' || f.endsWith('/[Content_Types].xml')
-    );
-    if (!hasContentTypes) {
-      throw new BadRequestError(
-        `File is not a valid ${normalizedExt.toUpperCase()} document (missing [Content_Types].xml).`,
-        'INVALID_DOCUMENT_STRUCTURE'
-      );
-    }
-
-    if (normalizedExt === 'docx') {
-      const hasWord = filenames.some((f) => f.startsWith('word/'));
-      if (!hasWord) {
-        throw new BadRequestError(
-          'Word document does not contain required word/ document parts.',
-          'INVALID_DOCUMENT_STRUCTURE'
-        );
-      }
-    } else if (normalizedExt === 'xlsx') {
-      const hasXl = filenames.some((f) => f.startsWith('xl/'));
-      if (!hasXl) {
-        throw new BadRequestError(
-          'Excel workbook does not contain required xl/ workbook parts.',
-          'INVALID_DOCUMENT_STRUCTURE'
-        );
-      }
-    } else if (normalizedExt === 'pptx') {
-      const hasPpt = filenames.some((f) => f.startsWith('ppt/'));
-      if (!hasPpt) {
-        throw new BadRequestError(
-          'PowerPoint presentation does not contain required ppt/ presentation parts.',
-          'INVALID_DOCUMENT_STRUCTURE'
-        );
-      }
-    }
-  }
+  assertArchiveFormatSecurity(entries, extension);
 
   return {
     isValid: true,
@@ -534,6 +536,57 @@ export async function validateStorageArchive(
     totalUncompressedSize,
     decompressionRatio: totalUncompressedSize / Math.max(totalCompressedSize, 1),
   };
+}
+
+/**
+ * Asynchronous storage-level archive validation.
+ * Performs bounded byte-range reads to locate EOCD at archive tail, parse Central Directory,
+ * and cross-check local file headers without reading the entire archive into memory.
+ */
+export async function validateStorageArchive(
+  storageProvider: IStorageProvider,
+  storageKey: string,
+  totalSizeBytes: number,
+  extension: string,
+  versionId?: string
+): Promise<ArchiveValidationResult> {
+  return validateArchiveWithReader(
+    {
+      readRange: (start, endInclusive) =>
+        storageProvider.readByteRange(storageKey, start, endInclusive, versionId),
+    },
+    totalSizeBytes,
+    extension
+  );
+}
+
+/**
+ * Asynchronous local disk-file archive validation for multipart temp uploads of any size.
+ * Performs bounded byte-range reads from the open file descriptor without buffering the whole file.
+ */
+export async function validateLocalFileArchive(
+  filePath: string,
+  totalSizeBytes: number,
+  extension: string
+): Promise<ArchiveValidationResult> {
+  const fd = await fs.promises.open(filePath, 'r');
+  try {
+    return await validateArchiveWithReader(
+      {
+        readRange: async (start, endInclusive) => {
+          const length = Math.max(0, endInclusive - start + 1);
+          if (length === 0) return Buffer.alloc(0);
+          const buf = Buffer.alloc(length);
+          const { bytesRead } = await fd.read(buf, 0, length, start);
+          return bytesRead === length ? buf : buf.subarray(0, bytesRead);
+        },
+      },
+      totalSizeBytes,
+      extension
+    );
+  } finally {
+    await fd.close();
+  }
 }
 
 /**

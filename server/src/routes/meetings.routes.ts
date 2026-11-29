@@ -56,6 +56,7 @@ import {
   meetingCreateLimiter,
   meetingActionLimiter,
   livekitTokenLimiter,
+  meetingLookupLimiter,
 } from '../middlewares/rateLimiter.js';
 import {
   scheduleMeetingHandler,
@@ -97,12 +98,14 @@ meetingsRouter.use(requireAuth);
 // Create meeting (canonical & /instant alias per API specification)
 meetingsRouter.post(
   '/',
+  validateRequestOrigin,
   meetingCreateLimiter,
   validateBody(createMeetingSchema),
   asyncHandler(createMeeting)
 );
 meetingsRouter.post(
   '/instant',
+  validateRequestOrigin,
   meetingCreateLimiter,
   validateBody(createMeetingSchema),
   asyncHandler(createMeeting)
@@ -111,6 +114,7 @@ meetingsRouter.post(
 // Phase 16 — Scheduling & History Endpoints (Must precede /:meetingCode)
 meetingsRouter.post(
   '/scheduled',
+  validateRequestOrigin,
   meetingCreateLimiter,
   validateBody(scheduleMeetingSchema),
   asyncHandler(scheduleMeetingHandler)
@@ -179,33 +183,42 @@ meetingsRouter.delete(
 
 meetingsRouter.get(
   '/:meetingCode/invitation',
+  meetingLookupLimiter,
   asyncHandler(getMeetingInvitationHandler)
 );
 
 // Validate & retrieve meeting metadata
-meetingsRouter.get('/validate/:meetingCode', asyncHandler(validateMeeting));
-meetingsRouter.get('/:meetingCode', asyncHandler(getMeeting));
+meetingsRouter.get('/validate/:meetingCode', meetingLookupLimiter, asyncHandler(validateMeeting));
+meetingsRouter.get('/:meetingCode', meetingLookupLimiter, asyncHandler(getMeeting));
 
 // Join, Leave, and Authoritative State Sync
 meetingsRouter.post(
   '/:meetingCode/join',
+  validateRequestOrigin,
   meetingActionLimiter,
   validateBody(joinMeetingSchema),
   asyncHandler(joinMeeting)
 );
-meetingsRouter.post('/:meetingCode/leave', meetingActionLimiter, asyncHandler(leaveMeeting));
+meetingsRouter.post(
+  '/:meetingCode/leave',
+  validateRequestOrigin,
+  meetingActionLimiter,
+  asyncHandler(leaveMeeting)
+);
 meetingsRouter.get('/:meetingCode/state', asyncHandler(getMeetingState));
 
 // Participant Management
 meetingsRouter.get('/:meetingCode/participants', asyncHandler(listParticipants));
 meetingsRouter.patch(
   '/:meetingCode/participants/:targetUserId/role',
+  validateRequestOrigin,
   meetingActionLimiter,
   validateBody(updateRoleSchema),
   asyncHandler(updateParticipantRole)
 );
 meetingsRouter.delete(
   '/:meetingCode/participants/:targetUserId',
+  validateRequestOrigin,
   meetingActionLimiter,
   validateBody(removeParticipantSchema),
   asyncHandler(removeParticipant)
@@ -215,26 +228,29 @@ meetingsRouter.delete(
 meetingsRouter.get('/:meetingCode/waiting-room', asyncHandler(listWaitingRoom));
 meetingsRouter.post(
   '/:meetingCode/waiting-room/:targetUserId/admit',
+  validateRequestOrigin,
   meetingActionLimiter,
   asyncHandler(admitParticipant)
 );
 meetingsRouter.post(
   '/:meetingCode/waiting-room/:targetUserId/reject',
+  validateRequestOrigin,
   meetingActionLimiter,
   validateBody(rejectWaitingSchema),
   asyncHandler(rejectParticipant)
 );
 
 // Room Controls (Lock, Unlock, Settings, Terminate)
-meetingsRouter.post('/:meetingCode/lock', meetingActionLimiter, asyncHandler(lockMeeting));
-meetingsRouter.post('/:meetingCode/unlock', meetingActionLimiter, asyncHandler(unlockMeeting));
+meetingsRouter.post('/:meetingCode/lock', validateRequestOrigin, meetingActionLimiter, asyncHandler(lockMeeting));
+meetingsRouter.post('/:meetingCode/unlock', validateRequestOrigin, meetingActionLimiter, asyncHandler(unlockMeeting));
 meetingsRouter.patch(
   '/:meetingCode/settings',
+  validateRequestOrigin,
   meetingActionLimiter,
   validateBody(updateMeetingSettingsSchema),
   asyncHandler(updateMeetingSettings)
 );
-meetingsRouter.post('/:meetingCode/end', meetingActionLimiter, asyncHandler(endMeeting));
+meetingsRouter.post('/:meetingCode/end', validateRequestOrigin, meetingActionLimiter, asyncHandler(endMeeting));
 
 // Phase 09 — LiveKit SFU Short-Lived Token Issuance (Strictly DB-Authorized)
 meetingsRouter.post(

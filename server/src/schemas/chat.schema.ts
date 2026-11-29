@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sanitizePlainText } from '../utils/textSanitizer.js';
 
 export const ALLOWED_REACTIONS = ['👍', '❤️', '👏', '🎉', '😂', '😮', '🔥', '🚀'] as const;
 export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
@@ -7,9 +8,13 @@ export const sendChatMessageSchema = z.strictObject(
   {
     content: z
       .string({ error: 'Message content must be a string' })
-      .trim()
-      .min(1, 'Message cannot be empty')
-      .max(1000, 'Message cannot exceed 1000 characters'),
+      .transform((val) => sanitizePlainText(val, { allowNewlines: true }).trim())
+      .pipe(
+        z
+          .string()
+          .min(1, 'Message cannot be empty')
+          .max(1000, 'Message cannot exceed 1000 characters')
+      ),
     clientMessageId: z
       .string({ error: 'clientMessageId must be a string' })
       .trim()

@@ -7,7 +7,8 @@ import {
   type WhiteboardStateDto,
 } from '../models/Whiteboard.model.js';
 import { WhiteboardOperation } from '../models/WhiteboardOperation.model.js';
-import { MeetingParticipant } from '../models/MeetingParticipant.model.js';
+import type { IMeeting } from '../models/Meeting.model.js';
+import { MeetingParticipant, type IMeetingParticipant } from '../models/MeetingParticipant.model.js';
 import { isReplicaSetTransactionsSupported } from '../models/LiveKitRevocationEvent.model.js';
 import { meetingService } from './meeting.service.js';
 import { meetingRealtime } from '../realtime/meetingSocket.js';
@@ -120,6 +121,21 @@ export class WhiteboardService {
   }
 
   /**
+   * Enforces server-side whiteboard edit authorization:
+   * Only the host may draw/undo/redo unless `allowParticipantWhiteboard` is explicitly enabled.
+   */
+  private assertCanMutateWhiteboard(meeting: IMeeting, participant: IMeetingParticipant): void {
+    const canEdit =
+      participant.role === 'host' || Boolean(meeting.settings?.allowParticipantWhiteboard);
+    if (!canEdit) {
+      throw new ForbiddenError(
+        'Only the meeting host can edit the whiteboard unless participant editing is enabled.',
+        'WHITEBOARD_WRITE_FORBIDDEN'
+      );
+    }
+  }
+
+  /**
    * Retrieves the current authoritative whiteboard state for a meeting, creating it if needed.
    * Read-only operations remain safe on both standalone and replica-set MongoDB topologies.
    */
@@ -160,6 +176,7 @@ export class WhiteboardService {
     testHooks?: { failAfterCasForTest?: boolean; sessionOverride?: ClientSession }
   ): Promise<{ version: number; appliedCount: number; success?: boolean; ok?: boolean }> {
     const { meeting, participant } = await this.getAdmittedParticipant(meetingCodeOrId, userId);
+    this.assertCanMutateWhiteboard(meeting, participant);
     const meetingIdStr = meeting._id.toString();
 
     // Distributed rate-limiting
@@ -478,6 +495,7 @@ export class WhiteboardService {
     testHooks?: { failAfterCasForTest?: boolean; sessionOverride?: ClientSession }
   ): Promise<{ ok: boolean; success?: boolean; version?: number; elementId?: string }> {
     const { meeting, participant } = await this.getAdmittedParticipant(meetingCodeOrId, userId);
+    this.assertCanMutateWhiteboard(meeting, participant);
     const meetingIdStr = meeting._id.toString();
 
     // Rate-limiting for undo
@@ -654,6 +672,7 @@ export class WhiteboardService {
     testHooks?: { failAfterCasForTest?: boolean; sessionOverride?: ClientSession }
   ): Promise<{ ok: boolean; success?: boolean; version?: number; elementId?: string }> {
     const { meeting, participant } = await this.getAdmittedParticipant(meetingCodeOrId, userId);
+    this.assertCanMutateWhiteboard(meeting, participant);
     const meetingIdStr = meeting._id.toString();
 
     const txSupported =

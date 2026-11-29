@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { sanitizePlainText } from '../utils/textSanitizer.js';
 
 export const ALLOWED_EXTENSIONS = [
   'pdf',
@@ -68,20 +69,35 @@ export const DANGEROUS_EXTENSIONS = [
   'htm',
   'svg',
   'xhtml',
+  'docm',
+  'xlsm',
+  'pptm',
+  'dotm',
+  'xltm',
+  'potm',
+  'hta',
+  'scr',
+  'pif',
+  'reg',
+  'wsf',
+  'wsh',
+  'lnk',
+  'chm',
+  'iso',
+  'img',
 ];
 
 /**
  * Sanitizes original filenames to prevent path traversal, control character injection,
- * and dangerous double-extension attacks.
+ * BiDi spoofing, and dangerous double-extension attacks.
  */
 export function sanitizeFilename(raw: string): string {
   if (!raw || typeof raw !== 'string') {
     return 'unnamed_file';
   }
 
-  // Strip control characters & non-printable ASCII
-  // eslint-disable-next-line no-control-regex
-  let name = raw.replace(/[\x00-\x1f\x80-\x9f]/g, '');
+  // Strip C0/C1 control characters, Unicode BiDi overrides, and invisible formatting chars
+  let name = sanitizePlainText(raw);
 
   // Extract base filename removing directory traversal (both / and \)
   const normalizedSlashes = name.replace(/\\/g, '/');

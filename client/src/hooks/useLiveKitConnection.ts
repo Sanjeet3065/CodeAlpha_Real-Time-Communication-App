@@ -59,14 +59,16 @@ export function useLiveKitConnection({
     controllerRef.current = controller;
     void controller.connect();
 
-    // Ensure beforeunload cleanly stops local tracks and disconnects signaling on tab close
-    const handleBeforeUnload = () => {
+    // Ensure beforeunload and mobile pagehide cleanly stop local tracks and disconnect signaling
+    const handleUnloadTeardown = () => {
       void controller.dispose();
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('beforeunload', handleUnloadTeardown);
+    window.addEventListener('pagehide', handleUnloadTeardown);
 
     return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('beforeunload', handleUnloadTeardown);
+      window.removeEventListener('pagehide', handleUnloadTeardown);
       if (controllerRef.current === controller) {
         controllerRef.current = null;
       }

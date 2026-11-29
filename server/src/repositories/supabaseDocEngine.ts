@@ -56,9 +56,20 @@ export function valuesEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
+const FORBIDDEN_DOC_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafePathParts(parts: string[]): void {
+  for (const part of parts) {
+    if (!part || FORBIDDEN_DOC_PATH_SEGMENTS.has(part) || part.startsWith('$')) {
+      throw new Error(`Unsafe document field path segment rejected: ${part}`);
+    }
+  }
+}
+
 export function getByPath(obj: unknown, path: string): unknown {
   if (!obj || typeof obj !== 'object') return undefined;
   const parts = path.split('.');
+  if (parts.some((p) => FORBIDDEN_DOC_PATH_SEGMENTS.has(p))) return undefined;
   let cur: unknown = obj;
   for (let i = 0; i < parts.length; i += 1) {
     if (cur === null || cur === undefined) return undefined;
@@ -67,17 +78,26 @@ export function getByPath(obj: unknown, path: string): unknown {
       return cur.map((item) => getByPath(item, restPath));
     }
     if (typeof cur !== 'object') return undefined;
-    cur = (cur as Record<string, unknown>)[parts[i]];
+    const part = parts[i];
+    if (!Object.prototype.hasOwnProperty.call(cur, part)) return undefined;
+    cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
 }
 
 export function setByPath(obj: Record<string, any>, path: string, value: unknown): void {
   const parts = path.split('.');
+  assertSafePathParts(parts);
   let cur = obj;
   for (let i = 0; i < parts.length - 1; i += 1) {
     const key = parts[i];
-    if (!cur[key] || typeof cur[key] !== 'object' || Array.isArray(cur[key]) || cur[key] instanceof Date) {
+    if (
+      !Object.prototype.hasOwnProperty.call(cur, key) ||
+      !cur[key] ||
+      typeof cur[key] !== 'object' ||
+      Array.isArray(cur[key]) ||
+      cur[key] instanceof Date
+    ) {
       cur[key] = {};
     }
     cur = cur[key];
@@ -87,10 +107,11 @@ export function setByPath(obj: Record<string, any>, path: string, value: unknown
 
 export function unsetByPath(obj: Record<string, any>, path: string): void {
   const parts = path.split('.');
+  assertSafePathParts(parts);
   let cur = obj;
   for (let i = 0; i < parts.length - 1; i += 1) {
     const key = parts[i];
-    if (!cur[key] || typeof cur[key] !== 'object') return;
+    if (!Object.prototype.hasOwnProperty.call(cur, key) || !cur[key] || typeof cur[key] !== 'object') return;
     cur = cur[key];
   }
   delete cur[parts[parts.length - 1]];

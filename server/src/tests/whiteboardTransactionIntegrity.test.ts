@@ -72,7 +72,7 @@ describe('Whiteboard Transaction Integrity & Failure-Injection Verification Suit
       startedAt: now,
       expiresAt,
       maxParticipants: 60,
-      settings: { waitingRoomEnabled: false },
+      settings: { waitingRoomEnabled: false, allowParticipantWhiteboard: true },
     });
     meetingMongoId = meeting._id;
 
@@ -513,7 +513,7 @@ describe('Whiteboard Transaction Integrity & Failure-Injection Verification Suit
       startedAt: new Date(),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       maxParticipants: 60,
-      settings: { waitingRoomEnabled: false },
+      settings: { waitingRoomEnabled: false, allowParticipantWhiteboard: true },
     });
 
     await MeetingParticipant.create({
@@ -604,7 +604,7 @@ describe('Whiteboard Transaction Integrity & Failure-Injection Verification Suit
       startedAt: new Date(),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       maxParticipants: 60,
-      settings: { waitingRoomEnabled: false },
+      settings: { waitingRoomEnabled: false, allowParticipantWhiteboard: true },
     });
 
     await MeetingParticipant.create({

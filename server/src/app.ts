@@ -20,6 +20,7 @@ import { notFoundHandler } from './middlewares/notFound.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { resolveTrustProxy } from './config/proxy.js';
 import { createOriginAuthMiddleware } from './middlewares/originAuth.js';
+import { sanitizeDangerousKeysInPlace } from './utils/textSanitizer.js';
 
 export function createApp(options?: {
   signalGateway?: LiveKitSignalGateway;
@@ -28,6 +29,7 @@ export function createApp(options?: {
   proxySecretOverride?: string;
 }): Express {
   const app = express();
+  app.disable('x-powered-by');
   const gateway = options?.signalGateway ?? livekitSignalGateway;
   const cspDirectives = getCspDirectives(options?.cspConfigOverride ?? env);
 
@@ -96,6 +98,14 @@ export function createApp(options?: {
   // Request Parsers with defensive size limit (100kb payload limit protects against DOS)
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+
+  // Strip NoSQL '$' operators & prototype pollution keys recursively across body/query/params
+  app.use((req, _res, next) => {
+    sanitizeDangerousKeysInPlace(req.body);
+    sanitizeDangerousKeysInPlace(req.query);
+    sanitizeDangerousKeysInPlace(req.params);
+    next();
+  });
 
   // Worker-to-Backend Origin Authentication & Client IP Integrity (Phase 18 Sprint 06R & 06T: F-06S-01)
   // ALWAYS mounted unconditionally to ensure fail-closed defense in production

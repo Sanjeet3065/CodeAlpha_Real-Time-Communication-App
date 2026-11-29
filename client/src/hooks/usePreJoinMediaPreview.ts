@@ -29,6 +29,22 @@ export function computeMicLevelPercent(dataArray: Uint8Array): number {
   return Math.min(100, Math.round(rms * 100 * 3)); // scale and clamp to 0–100
 }
 
+function stopTrackSafely(track: { stop: () => void; mediaStreamTrack?: MediaStreamTrack } | null): void {
+  if (!track) return;
+  try {
+    track.stop();
+  } catch {
+    // ignore stop error
+  }
+  try {
+    if (track.mediaStreamTrack && track.mediaStreamTrack.readyState !== 'ended') {
+      track.mediaStreamTrack.stop();
+    }
+  } catch {
+    // ignore native MediaStreamTrack stop error
+  }
+}
+
 /**
  * Local-only media preview controller for PreJoinLobbyPage.
  *
@@ -60,13 +76,7 @@ export function usePreJoinMediaPreview() {
   const stopVideoPreview = useCallback(() => {
     const existing = videoTrackRef.current;
     videoTrackRef.current = null;
-    if (existing) {
-      try {
-        existing.stop();
-      } catch {
-        // ignore stop error
-      }
-    }
+    stopTrackSafely(existing as { stop: () => void; mediaStreamTrack?: MediaStreamTrack } | null);
     if (mountedRef.current) {
       setVideoTrack(null);
     }
@@ -75,13 +85,7 @@ export function usePreJoinMediaPreview() {
   const stopAudioPreview = useCallback(() => {
     const existing = audioTrackRef.current;
     audioTrackRef.current = null;
-    if (existing) {
-      try {
-        existing.stop();
-      } catch {
-        // ignore stop error
-      }
-    }
+    stopTrackSafely(existing as { stop: () => void; mediaStreamTrack?: MediaStreamTrack } | null);
   }, []);
 
   const releaseAllPreviewTracks = useCallback(() => {
@@ -135,7 +139,7 @@ export function usePreJoinMediaPreview() {
           resolution: getPreferredCameraResolution(),
         });
         if (!mountedRef.current || opId !== videoOpCounterRef.current) {
-          track.stop();
+          stopTrackSafely(track as unknown as { stop: () => void; mediaStreamTrack?: MediaStreamTrack });
           return false;
         }
         videoTrackRef.current = track;
@@ -178,7 +182,7 @@ export function usePreJoinMediaPreview() {
           autoGainControl: true,
         });
         if (!mountedRef.current || opId !== audioOpCounterRef.current) {
-          track.stop();
+          stopTrackSafely(track as unknown as { stop: () => void; mediaStreamTrack?: MediaStreamTrack });
           return false;
         }
         audioTrackRef.current = track;
@@ -241,15 +245,17 @@ export function usePreJoinMediaPreview() {
 
     void init();
 
-    const handleBeforeUnload = () => {
+    const handlePageHideOrUnload = () => {
       releaseAllPreviewTracks();
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('beforeunload', handlePageHideOrUnload);
+    window.addEventListener('pagehide', handlePageHideOrUnload);
 
     return () => {
       active = false;
       mountedRef.current = false;
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('beforeunload', handlePageHideOrUnload);
+      window.removeEventListener('pagehide', handlePageHideOrUnload);
       releaseAllPreviewTracks();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

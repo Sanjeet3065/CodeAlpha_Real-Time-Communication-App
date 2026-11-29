@@ -17,6 +17,7 @@ export interface MeetingSettings {
   allowCoHostAdmit: boolean;
   allowCoHostRemove: boolean;
   allowCoHostLock: boolean;
+  allowParticipantWhiteboard?: boolean;
 }
 
 export interface MeetingSummary {
@@ -92,6 +93,7 @@ export interface UpdateMeetingSettingsPayload {
   allowCoHostAdmit?: boolean;
   allowCoHostRemove?: boolean;
   allowCoHostLock?: boolean;
+  allowParticipantWhiteboard?: boolean;
 }
 
 // ============================================================================

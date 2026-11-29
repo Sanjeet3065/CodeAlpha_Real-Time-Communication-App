@@ -26,6 +26,9 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
   const [allowCoHostAdmit, setAllowCoHostAdmit] = useState(meeting.settings.allowCoHostAdmit);
   const [allowCoHostRemove, setAllowCoHostRemove] = useState(meeting.settings.allowCoHostRemove);
   const [allowCoHostLock, setAllowCoHostLock] = useState(meeting.settings.allowCoHostLock);
+  const [allowParticipantWhiteboard, setAllowParticipantWhiteboard] = useState(
+    Boolean(meeting.settings.allowParticipantWhiteboard)
+  );
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       setAllowCoHostAdmit(meeting.settings.allowCoHostAdmit);
       setAllowCoHostRemove(meeting.settings.allowCoHostRemove);
       setAllowCoHostLock(meeting.settings.allowCoHostLock);
+      setAllowParticipantWhiteboard(Boolean(meeting.settings.allowParticipantWhiteboard));
     }
   }, [isOpen, meeting]);
 
@@ -47,6 +51,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       allowCoHostAdmit,
       allowCoHostRemove,
       allowCoHostLock,
+      allowParticipantWhiteboard,
     });
   };
 
@@ -152,6 +157,23 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                 type="checkbox"
                 checked={allowCoHostLock}
                 onChange={(e) => setAllowCoHostLock(e.target.checked)}
+                className="mt-1 w-4 h-4 rounded text-[#5FA399] focus:ring-[#5FA399]"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 pt-2.5 border-t border-white/10 cursor-pointer">
+              <div>
+                <span className="text-xs font-semibold text-white block">
+                  Participants Can Draw on Whiteboard
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Off by default (host-only). Enable to allow co-hosts and participants to annotate.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={allowParticipantWhiteboard}
+                onChange={(e) => setAllowParticipantWhiteboard(e.target.checked)}
                 className="mt-1 w-4 h-4 rounded text-[#5FA399] focus:ring-[#5FA399]"
               />
             </label>

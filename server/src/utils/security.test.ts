@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import jwt from 'jsonwebtoken';
 import { hashPassword, verifyPassword } from './password.js';
 import {
@@ -16,6 +19,17 @@ import {
   REFRESH_COOKIE_NAME,
 } from './cookies.js';
 import { registerSchema, loginSchema } from '../schemas/auth.schema.js';
+import {
+  sanitizePlainText,
+  sanitizeDangerousKeysInPlace,
+  stripDangerousKeys,
+} from './textSanitizer.js';
+import { setByPath, unsetByPath } from '../repositories/supabaseDocEngine.js';
+import { DANGEROUS_EXTENSIONS, sanitizeFilename } from '../schemas/file.schema.js';
+import { sendChatMessageSchema } from '../schemas/chat.schema.js';
+import { updateMeetingSettingsSchema } from '../schemas/meeting.schema.js';
+import { validateLocalFileArchive } from './archiveValidation.js';
+import { LiveKitService } from '../services/livekit.service.js';
 
 describe('Security Utilities — Argon2id & JWT', () => {
   it('should hash and verify passwords using Argon2id', async () => {
@@ -219,5 +233,192 @@ describe('Input Validation Schemas', () => {
     );
     assert.strictEqual(ok.allowed, true);
     assert.strictEqual(ok.verifiedClientIp, '203.0.113.5');
+  });
+});
+
+function buildStoredZipArchive(entries: Array<{ name: string; content: Buffer }>): Buffer {
+  const localParts: Buffer[] = [];
+  const cdParts: Buffer[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name, 'utf8');
+    const data = entry.content;
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0, 6);
+    localHeader.writeUInt16LE(0, 8); // store
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0, 12);
+    localHeader.writeUInt32LE(0, 14);
+    localHeader.writeUInt32LE(data.length, 18);
+    localHeader.writeUInt32LE(data.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+
+    localParts.push(localHeader, nameBuf, data);
+
+    const cdHeader = Buffer.alloc(46);
+    cdHeader.writeUInt32LE(0x02014b50, 0);
+    cdHeader.writeUInt16LE(20, 4);
+    cdHeader.writeUInt16LE(20, 6);
+    cdHeader.writeUInt16LE(0, 8);
+    cdHeader.writeUInt16LE(0, 10);
+    cdHeader.writeUInt16LE(0, 12);
+    cdHeader.writeUInt16LE(0, 14);
+    cdHeader.writeUInt32LE(0, 16);
+    cdHeader.writeUInt32LE(data.length, 20);
+    cdHeader.writeUInt32LE(data.length, 24);
+    cdHeader.writeUInt16LE(nameBuf.length, 28);
+    cdHeader.writeUInt16LE(0, 30);
+    cdHeader.writeUInt16LE(0, 32);
+    cdHeader.writeUInt16LE(0, 34);
+    cdHeader.writeUInt16LE(0, 36);
+    cdHeader.writeUInt32LE(0, 38);
+    cdHeader.writeUInt32LE(offset, 42);
+
+    cdParts.push(cdHeader, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+
+  const cdBuffer = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuffer.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, cdBuffer, eocd]);
+}
+
+describe('Phase 2 Deep Hardening — Sanitizers, NoSQL Guards, Archives & LiveKit TTL', () => {
+  it('strips BiDi overrides, zero-width invisibles, and C0/C1 controls cleanly', () => {
+    const spoofed = '\u202Egpj.exe\u200B\x00hello\x1b[31m\nworld\u2066';
+    assert.strictEqual(sanitizePlainText(spoofed), 'gpj.exehello[31m world');
+    assert.strictEqual(sanitizePlainText('a\r\nb\x00c', { allowNewlines: true }), 'a\nbc');
+
+    const invisibleChat = sendChatMessageSchema.safeParse({ content: '\u200B\u202E\x07   ' });
+    assert.strictEqual(invisibleChat.success, false, 'Invisible-only chat must be rejected');
+  });
+
+  it('strips $ operators and prototype-pollution keys across request objects and doc paths', () => {
+    const payload: Record<string, unknown> = {
+      email: 'alice@example.com',
+      $ne: 'bypass',
+      nested: [{ $gt: 0, safe: 42 }],
+    };
+    Object.defineProperty(payload, '__proto__', {
+      value: { polluted: true },
+      enumerable: true,
+      configurable: true,
+    });
+    payload['constructor'] = { prototype: { pwned: true } };
+
+    sanitizeDangerousKeysInPlace(payload);
+    assert.strictEqual('$ne' in payload, false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(payload, '__proto__'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(payload, 'constructor'), false);
+    assert.deepStrictEqual(payload.nested, [{ safe: 42 }]);
+
+    const cleanedCopy = stripDangerousKeys({ a: 1, $where: '1=1', sub: { prototype: 'bad', ok: true } });
+    assert.deepStrictEqual(cleanedCopy, { a: 1, sub: { ok: true } });
+
+    const doc: Record<string, unknown> = {};
+    assert.throws(() => setByPath(doc, '__proto__.polluted', true));
+    assert.throws(() => setByPath(doc, 'constructor.prototype.pwned', true));
+    assert.throws(() => unsetByPath(doc, '$set.role'));
+    assert.strictEqual(({} as Record<string, unknown>).polluted, undefined);
+  });
+
+  it('rejects macro-enabled files, sanitizes BiDi filenames, and validates >64KB disk archives without false positives', async () => {
+    for (const ext of ['docm', 'xlsm', 'pptm', 'hta', 'lnk', 'svg']) {
+      assert.ok(DANGEROUS_EXTENSIONS.includes(ext), `Expected .${ext} to be blocked`);
+    }
+
+    assert.strictEqual(
+      sanitizeFilename('../../\u202Eevil\u200Breport\x00.pdf'),
+      'evilreport.pdf'
+    );
+
+    const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'connectly-arch-test-'));
+    try {
+      // 1. Valid >128KB DOCX file (exceeds 64KB initial buffer sample)
+      const validDocxBytes = buildStoredZipArchive([
+        { name: '[Content_Types].xml', content: Buffer.from('<Types/>', 'utf8') },
+        { name: 'word/document.xml', content: Buffer.alloc(130 * 1024, 0x41) },
+      ]);
+      const validPath = path.join(tmpDir, 'large-valid.docx');
+      await fs.promises.writeFile(validPath, validDocxBytes);
+      const validResult = await validateLocalFileArchive(validPath, validDocxBytes.length, 'docx');
+      assert.strictEqual(validResult.isValid, true);
+
+      // 2. Macro-smuggled >128KB DOCX containing word/vbaProject.bin
+      const macroDocxBytes = buildStoredZipArchive([
+        { name: '[Content_Types].xml', content: Buffer.from('<Types/>', 'utf8') },
+        { name: 'word/document.xml', content: Buffer.alloc(130 * 1024, 0x41) },
+        { name: 'word/vbaProject.bin', content: Buffer.from('VBA', 'utf8') },
+      ]);
+      const macroPath = path.join(tmpDir, 'macro-smuggled.docx');
+      await fs.promises.writeFile(macroPath, macroDocxBytes);
+      await assert.rejects(
+        () => validateLocalFileArchive(macroPath, macroDocxBytes.length, 'docx'),
+        { code: 'DANGEROUS_FILE_IN_ARCHIVE' }
+      );
+
+      // 3. Executable hidden after >128KB inside a generic ZIP
+      const trojanZipBytes = buildStoredZipArchive([
+        { name: 'readme.txt', content: Buffer.alloc(130 * 1024, 0x42) },
+        { name: 'dropper.docm', content: Buffer.from('macro', 'utf8') },
+      ]);
+      const trojanPath = path.join(tmpDir, 'trojan.zip');
+      await fs.promises.writeFile(trojanPath, trojanZipBytes);
+      await assert.rejects(
+        () => validateLocalFileArchive(trojanPath, trojanZipBytes.length, 'zip'),
+        { code: 'DANGEROUS_FILE_IN_ARCHIVE' }
+      );
+    } finally {
+      await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('validates allowParticipantWhiteboard setting and clamps LiveKit JWT TTL to remaining meeting lifetime', async () => {
+    const parsedSettings = updateMeetingSettingsSchema.safeParse({
+      allowParticipantWhiteboard: true,
+    });
+    assert.strictEqual(parsedSettings.success, true);
+
+    const lk = new LiveKitService({
+      config: {
+        url: 'wss://test.livekit.cloud',
+        apiKey: 'devkey_0123456789abcdef',
+        apiSecret: 'secret_0123456789abcdef0123456789abcdef',
+        tokenTtlSeconds: 600,
+      },
+      nodeEnv: 'development',
+    });
+
+    const bundle = await lk.generateParticipantToken({
+      meetingId: '6650a12f84b3e8a1d044a101',
+      userId: '6650a12f84b3e8a1d044a102',
+      displayName: 'Sanjeet',
+      role: 'participant',
+      maxParticipants: 10,
+      tokenEpoch: 1,
+      sessionId: 'sess_abc123',
+      maxTtlSeconds: 25,
+      provisionRoom: false,
+    });
+
+    assert.strictEqual(bundle.ttlSeconds, 25);
+    const decoded = jwt.decode(bundle.token) as { exp?: number; iat?: number; nbf?: number } | null;
+    const issuedAtSec = decoded?.nbf ?? decoded?.iat;
+    assert.ok(decoded && typeof decoded.exp === 'number' && typeof issuedAtSec === 'number');
+    assert.strictEqual(decoded.exp - issuedAtSec, 25);
   });
 });

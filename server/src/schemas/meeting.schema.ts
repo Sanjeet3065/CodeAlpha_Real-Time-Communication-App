@@ -1,13 +1,18 @@
 import { z } from 'zod';
 import { isValidIanaTimeZone } from '../utils/timezone.js';
+import { sanitizePlainText } from '../utils/textSanitizer.js';
 
 export const createMeetingSchema = z.strictObject(
   {
     title: z
       .string({ error: 'Meeting title must be a string' })
-      .trim()
-      .min(1, 'Meeting title cannot be empty')
-      .max(120, 'Meeting title cannot exceed 120 characters')
+      .transform((val) => sanitizePlainText(val).trim())
+      .pipe(
+        z
+          .string()
+          .min(1, 'Meeting title cannot be empty')
+          .max(120, 'Meeting title cannot exceed 120 characters')
+      )
       .optional(),
     maxParticipants: z
       .number({ error: 'maxParticipants must be a number' })
@@ -22,6 +27,7 @@ export const createMeetingSchema = z.strictObject(
           allowCoHostAdmit: z.boolean().optional(),
           allowCoHostRemove: z.boolean().optional(),
           allowCoHostLock: z.boolean().optional(),
+          allowParticipantWhiteboard: z.boolean().optional(),
         },
         { error: 'Unknown meeting setting provided.' }
       )
@@ -38,9 +44,13 @@ export const joinMeetingSchema = z.strictObject(
   {
     displayName: z
       .string({ error: 'Display name must be a string' })
-      .trim()
-      .min(1, 'Display name cannot be empty')
-      .max(100, 'Display name cannot exceed 100 characters')
+      .transform((val) => sanitizePlainText(val).trim())
+      .pipe(
+        z
+          .string()
+          .min(1, 'Display name cannot be empty')
+          .max(100, 'Display name cannot exceed 100 characters')
+      )
       .optional(),
   },
   {
@@ -67,8 +77,8 @@ export const rejectWaitingSchema = z.strictObject(
   {
     reason: z
       .string({ error: 'Reason must be a string' })
-      .trim()
-      .max(200, 'Reason cannot exceed 200 characters')
+      .transform((val) => sanitizePlainText(val).trim())
+      .pipe(z.string().max(200, 'Reason cannot exceed 200 characters'))
       .optional(),
   },
   {
@@ -82,8 +92,8 @@ export const removeParticipantSchema = z.strictObject(
   {
     reason: z
       .string({ error: 'Reason must be a string' })
-      .trim()
-      .max(200, 'Reason cannot exceed 200 characters')
+      .transform((val) => sanitizePlainText(val).trim())
+      .pipe(z.string().max(200, 'Reason cannot exceed 200 characters'))
       .optional(),
   },
   {
@@ -98,14 +108,19 @@ export const updateMeetingSettingsSchema = z
     {
       title: z
         .string({ error: 'Meeting title must be a string' })
-        .trim()
-        .min(1, 'Meeting title cannot be empty')
-        .max(120, 'Meeting title cannot exceed 120 characters')
+        .transform((val) => sanitizePlainText(val).trim())
+        .pipe(
+          z
+            .string()
+            .min(1, 'Meeting title cannot be empty')
+            .max(120, 'Meeting title cannot exceed 120 characters')
+        )
         .optional(),
       waitingRoomEnabled: z.boolean().optional(),
       allowCoHostAdmit: z.boolean().optional(),
       allowCoHostRemove: z.boolean().optional(),
       allowCoHostLock: z.boolean().optional(),
+      allowParticipantWhiteboard: z.boolean().optional(),
     },
     {
       error: 'Forbidden property in meeting settings payload.',
@@ -117,7 +132,8 @@ export const updateMeetingSettingsSchema = z
       data.waitingRoomEnabled !== undefined ||
       data.allowCoHostAdmit !== undefined ||
       data.allowCoHostRemove !== undefined ||
-      data.allowCoHostLock !== undefined,
+      data.allowCoHostLock !== undefined ||
+      data.allowParticipantWhiteboard !== undefined,
     {
       message: 'At least one meeting setting must be provided.',
     }
@@ -145,7 +161,11 @@ export type LiveKitTokenRequestInput = z.infer<typeof livekitTokenRequestSchema>
 
 const inviteeSchema = z.strictObject({
   email: z.string().trim().email('Invalid invitee email address').toLowerCase(),
-  name: z.string().trim().max(100, 'Invitee name cannot exceed 100 characters').optional(),
+  name: z
+    .string()
+    .transform((val) => sanitizePlainText(val).trim())
+    .pipe(z.string().max(100, 'Invitee name cannot exceed 100 characters'))
+    .optional(),
 });
 
 export const scheduleMeetingSchema = z
@@ -153,14 +173,18 @@ export const scheduleMeetingSchema = z
     {
       title: z
         .string({ error: 'Meeting title must be a string' })
-        .trim()
-        .min(1, 'Meeting title cannot be empty')
-        .max(120, 'Meeting title cannot exceed 120 characters')
+        .transform((val) => sanitizePlainText(val).trim())
+        .pipe(
+          z
+            .string()
+            .min(1, 'Meeting title cannot be empty')
+            .max(120, 'Meeting title cannot exceed 120 characters')
+        )
         .default('Scheduled Meeting'),
       description: z
         .string({ error: 'Description must be a string' })
-        .trim()
-        .max(500, 'Description cannot exceed 500 characters')
+        .transform((val) => sanitizePlainText(val, { allowNewlines: true }).trim())
+        .pipe(z.string().max(500, 'Description cannot exceed 500 characters'))
         .optional()
         .nullable(),
       scheduledStartAt: z
@@ -207,6 +231,7 @@ export const scheduleMeetingSchema = z
             allowCoHostAdmit: z.boolean().optional(),
             allowCoHostRemove: z.boolean().optional(),
             allowCoHostLock: z.boolean().optional(),
+            allowParticipantWhiteboard: z.boolean().optional(),
           },
           { error: 'Unknown meeting setting provided.' }
         )
@@ -224,14 +249,18 @@ export const updateScheduledMeetingSchema = z
     {
       title: z
         .string({ error: 'Meeting title must be a string' })
-        .trim()
-        .min(1, 'Meeting title cannot be empty')
-        .max(120, 'Meeting title cannot exceed 120 characters')
+        .transform((val) => sanitizePlainText(val).trim())
+        .pipe(
+          z
+            .string()
+            .min(1, 'Meeting title cannot be empty')
+            .max(120, 'Meeting title cannot exceed 120 characters')
+        )
         .optional(),
       description: z
         .string({ error: 'Description must be a string' })
-        .trim()
-        .max(500, 'Description cannot exceed 500 characters')
+        .transform((val) => sanitizePlainText(val, { allowNewlines: true }).trim())
+        .pipe(z.string().max(500, 'Description cannot exceed 500 characters'))
         .optional()
         .nullable(),
       invitees: z
@@ -255,6 +284,7 @@ export const updateScheduledMeetingSchema = z
             allowCoHostAdmit: z.boolean().optional(),
             allowCoHostRemove: z.boolean().optional(),
             allowCoHostLock: z.boolean().optional(),
+            allowParticipantWhiteboard: z.boolean().optional(),
           },
           { error: 'Unknown meeting setting provided.' }
         )
@@ -314,8 +344,8 @@ export const cancelMeetingSchema = z.strictObject(
   {
     reason: z
       .string({ error: 'Cancellation reason must be a string' })
-      .trim()
-      .max(240, 'Cancellation reason cannot exceed 240 characters')
+      .transform((val) => sanitizePlainText(val).trim())
+      .pipe(z.string().max(240, 'Cancellation reason cannot exceed 240 characters'))
       .optional()
       .nullable(),
   },

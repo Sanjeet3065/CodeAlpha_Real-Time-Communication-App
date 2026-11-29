@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { passwordCriteriaRegex } from './auth.schema.js';
 import { isValidIanaTimeZone } from '../utils/timezone.js';
+import { sanitizePlainText } from '../utils/textSanitizer.js';
 
 export const AVATAR_ACCENT_COLORS = ['sage', 'slate', 'amber', 'rose', 'indigo'] as const;
 
@@ -9,22 +10,30 @@ export const updateProfileSchema = z
     {
       firstName: z
         .string({ error: 'First name must be a string' })
-        .trim()
-        .min(1, 'First name cannot be empty')
-        .max(50, 'First name cannot exceed 50 characters')
+        .transform((val) => sanitizePlainText(val).trim())
+        .pipe(
+          z
+            .string()
+            .min(1, 'First name cannot be empty')
+            .max(50, 'First name cannot exceed 50 characters')
+        )
         .optional(),
       lastName: z
         .string({ error: 'Last name must be a string' })
-        .trim()
-        .min(1, 'Last name cannot be empty')
-        .max(50, 'Last name cannot exceed 50 characters')
+        .transform((val) => sanitizePlainText(val).trim())
+        .pipe(
+          z
+            .string()
+            .min(1, 'Last name cannot be empty')
+            .max(50, 'Last name cannot exceed 50 characters')
+        )
         .optional(),
       jobTitle: z
         .union([
           z
             .string({ error: 'Job title must be a string' })
-            .trim()
-            .max(80, 'Job title cannot exceed 80 characters'),
+            .transform((val) => sanitizePlainText(val).trim())
+            .pipe(z.string().max(80, 'Job title cannot exceed 80 characters')),
           z.null(),
         ])
         .optional(),
@@ -32,8 +41,8 @@ export const updateProfileSchema = z
         .union([
           z
             .string({ error: 'Bio must be a string' })
-            .trim()
-            .max(160, 'Bio cannot exceed 160 characters'),
+            .transform((val) => sanitizePlainText(val, { allowNewlines: true }).trim())
+            .pipe(z.string().max(160, 'Bio cannot exceed 160 characters')),
           z.null(),
         ])
         .optional(),

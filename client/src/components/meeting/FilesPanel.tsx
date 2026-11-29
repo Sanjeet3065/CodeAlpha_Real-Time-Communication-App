@@ -205,7 +205,12 @@ export const FilesPanel: React.FC<FilesPanelProps> = ({
     }
 
     const ext = file.name.split('.').pop()?.toLowerCase();
-    const dangerousExts = ['exe', 'bat', 'cmd', 'sh', 'php', 'vbs', 'msi', 'com'];
+    const dangerousExts = [
+      'exe', 'bat', 'cmd', 'sh', 'php', 'vbs', 'msi', 'com',
+      'docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm',
+      'hta', 'scr', 'pif', 'reg', 'wsf', 'wsh', 'lnk', 'chm', 'iso', 'img',
+      'html', 'htm', 'svg', 'xhtml', 'js', 'ps1', 'jar', 'bin',
+    ];
     if (ext && dangerousExts.includes(ext)) {
       const err = `Executable files (.${ext}) are not permitted for security reasons.`;
       setValidationError(err);

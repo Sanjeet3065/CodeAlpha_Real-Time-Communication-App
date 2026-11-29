@@ -240,7 +240,11 @@ export class MeetingService {
     };
   }
 
-  private async serializeMeeting(meeting: IMeeting, hostNameOverride?: string): Promise<SerializedMeeting> {
+  private async serializeMeeting(
+    meeting: IMeeting,
+    hostNameOverride?: string,
+    options?: { includeInvitees?: boolean }
+  ): Promise<SerializedMeeting> {
     let hostName = hostNameOverride;
     if (!hostName) {
       const hostUser = await User.findById(meeting.hostId).select('firstName lastName');
@@ -267,16 +271,21 @@ export class MeetingService {
         allowCoHostAdmit: meeting.settings.allowCoHostAdmit,
         allowCoHostRemove: meeting.settings.allowCoHostRemove,
         allowCoHostLock: meeting.settings.allowCoHostLock,
+        allowParticipantWhiteboard: Boolean(meeting.settings.allowParticipantWhiteboard),
       },
       scheduledStartAt: meeting.scheduledStartAt || null,
       scheduledEndAt: meeting.scheduledEndAt || null,
       scheduledTimeZone: meeting.scheduledTimeZone || null,
       cancelledAt: meeting.cancelledAt || null,
       cancellationReason: meeting.cancellationReason || null,
-      invitees: (meeting.invitees || []).map((inv) => ({
-        email: inv.email,
-        name: inv.name || null,
-      })),
+      ...(options?.includeInvitees
+        ? {
+            invitees: (meeting.invitees || []).map((inv) => ({
+              email: inv.email,
+              name: inv.name || null,
+            })),
+          }
+        : {}),
       reminderPreferences: meeting.reminderPreferences || [],
       scheduleVersion: meeting.scheduleVersion || 1,
       activatedAt: meeting.activatedAt || null,
@@ -284,6 +293,21 @@ export class MeetingService {
       expiresAt: meeting.expiresAt,
       createdAt: meeting.createdAt,
     };
+  }
+
+  /**
+   * Removes a departed participant's active LiveKit identity from the SFU room
+   * (best-effort), using session-scoped identity when present and falling back to userId.
+   */
+  private async removeLiveKitParticipantBestEffort(
+    meetingIdStr: string,
+    userId: string,
+    admissionSessionId?: string | null
+  ): Promise<void> {
+    const identity = admissionSessionId
+      ? getLiveKitParticipantIdentity(userId, admissionSessionId)
+      : userId;
+    await this.livekit.removeParticipant(meetingIdStr, identity);
   }
 
   private requireValidMeetingCode(rawCode: string): string {
@@ -792,6 +816,7 @@ export class MeetingService {
       allowCoHostAdmit: input.settings?.allowCoHostAdmit ?? true,
       allowCoHostRemove: input.settings?.allowCoHostRemove ?? true,
       allowCoHostLock: input.settings?.allowCoHostLock ?? false,
+      allowParticipantWhiteboard: input.settings?.allowParticipantWhiteboard ?? false,
     };
 
     const title = input.title?.trim() || `${user.firstName}'s Instant Meeting`;
@@ -836,7 +861,7 @@ export class MeetingService {
     }
 
     return {
-      meeting: await this.serializeMeeting(createdMeeting, hostName),
+      meeting: await this.serializeMeeting(createdMeeting, hostName, { includeInvitees: true }),
     };
   }
 
@@ -856,9 +881,11 @@ export class MeetingService {
     callerRole: ParticipantRole | null;
   }> {
     const meeting = await this.findMeetingAndEnforceExpiration(rawCode);
-    const serialized = await this.serializeMeeting(meeting);
     const callerObjId = new Types.ObjectId(callerUserId);
     const isHost = meeting.hostId.equals(callerObjId);
+    const serialized = await this.serializeMeeting(meeting, undefined, {
+      includeInvitees: isHost,
+    });
 
     const existingParticipant = await MeetingParticipant.findOne({
       meetingId: meeting._id,
@@ -877,6 +904,9 @@ export class MeetingService {
     } else if (existingParticipant?.admissionStatus === 'REMOVED') {
       joinable = false;
       joinBlockReason = 'PARTICIPANT_REMOVED';
+    } else if (!isHost && existingParticipant?.admissionStatus === 'REJECTED') {
+      joinable = false;
+      joinBlockReason = 'PARTICIPANT_REJECTED';
     } else if (
       !isHost &&
       existingParticipant?.admissionStatus !== 'ADMITTED' &&
@@ -963,9 +993,17 @@ export class MeetingService {
           'PARTICIPANT_REMOVED'
         );
       }
+      if (!isHost && existing.admissionStatus === 'REJECTED') {
+        throw new ForbiddenError(
+          'Your request to join this meeting was declined by the host.',
+          'PARTICIPANT_REJECTED'
+        );
+      }
       if (existing.admissionStatus === 'ADMITTED') {
         // Safe idempotent rejoin: never double-count activeParticipantCount or duplicate records
-        const serializedMeeting = await this.serializeMeeting(meeting);
+        const serializedMeeting = await this.serializeMeeting(meeting, undefined, {
+          includeInvitees: isHost,
+        });
         const participants = await this.getAdmittedParticipants(meeting._id);
         const waitingList = this.canManageWaitingRoom(existing, meeting)
           ? await this.getWaitingParticipants(meeting._id)
@@ -984,7 +1022,7 @@ export class MeetingService {
         }
         return {
           joinResult: 'WAITING',
-          meeting: await this.serializeMeeting(meeting),
+          meeting: await this.serializeMeeting(meeting, undefined, { includeInvitees: isHost }),
           participant: this.serializeParticipant(existing),
         };
       }
@@ -1022,7 +1060,7 @@ export class MeetingService {
           {
             meetingId: meeting._id,
             userId: user._id,
-            admissionStatus: { $nin: ['ADMITTED', 'REMOVED'] },
+            admissionStatus: { $nin: ['ADMITTED', 'REMOVED', 'REJECTED'] },
           },
           {
             $set: {
@@ -1124,6 +1162,12 @@ export class MeetingService {
                 'PARTICIPANT_REMOVED'
               );
             }
+            if (!isHost && existingInTx?.admissionStatus === 'REJECTED') {
+              throw new ForbiddenError(
+                'Your request to join this meeting was declined by the host.',
+                'PARTICIPANT_REJECTED'
+              );
+            }
             if (existingInTx?.admissionStatus === 'ADMITTED') {
               const currentMeeting = await Meeting.findById(meeting._id, null, { session });
               if (
@@ -1192,11 +1236,14 @@ export class MeetingService {
             }
 
             let admittedInTx: IMeetingParticipant | null = null;
+            const rejoinExcludedStatuses = isHost
+              ? ['ADMITTED', 'REMOVED']
+              : ['ADMITTED', 'REMOVED', 'REJECTED'];
             if (existingInTx) {
               admittedInTx = await MeetingParticipant.findOneAndUpdate(
                 {
                   _id: existingInTx._id,
-                  admissionStatus: { $nin: ['ADMITTED', 'REMOVED'] },
+                  admissionStatus: { $nin: rejoinExcludedStatuses },
                 },
                 {
                   $set: {
@@ -1223,7 +1270,7 @@ export class MeetingService {
                 {
                   meetingId: meeting._id,
                   userId: user._id,
-                  admissionStatus: { $nin: ['ADMITTED', 'REMOVED'] },
+                  admissionStatus: { $nin: rejoinExcludedStatuses },
                 },
                 {
                   $set: {
@@ -1330,7 +1377,7 @@ export class MeetingService {
           const participants = await this.getAdmittedParticipants(meeting._id);
           return {
             joinResult: 'ALREADY_ADMITTED',
-            meeting: await this.serializeMeeting(latest),
+            meeting: await this.serializeMeeting(latest, undefined, { includeInvitees: isHost }),
             participant: this.serializeParticipant(alreadyAdmitted),
             participants,
           };
@@ -1345,12 +1392,15 @@ export class MeetingService {
 
       try {
         let priorDoc: IMeetingParticipant | null = null;
+        const nonTxExcludedStatuses = isHost
+          ? ['ADMITTED', 'REMOVED']
+          : ['ADMITTED', 'REMOVED', 'REJECTED'];
         if (existing) {
           priorDoc = await MeetingParticipant.findOneAndUpdate(
             {
               meetingId: meeting._id,
               userId: user._id,
-              admissionStatus: { $nin: ['ADMITTED', 'REMOVED'] },
+              admissionStatus: { $nin: nonTxExcludedStatuses },
             },
             {
               $set: {
@@ -1377,7 +1427,7 @@ export class MeetingService {
             {
               meetingId: meeting._id,
               userId: user._id,
-              admissionStatus: { $nin: ['ADMITTED', 'REMOVED'] },
+              admissionStatus: { $nin: nonTxExcludedStatuses },
             },
             {
               $set: {
@@ -1478,7 +1528,9 @@ export class MeetingService {
 
     const finalMeeting: IMeeting = latestMeeting;
     const finalParticipant: IMeetingParticipant = participantDoc;
-    const serializedMeeting = await this.serializeMeeting(finalMeeting);
+    const serializedMeeting = await this.serializeMeeting(finalMeeting, undefined, {
+      includeInvitees: isHost,
+    });
     const serializedParticipant = this.serializeParticipant(finalParticipant);
     const participants = await this.getAdmittedParticipants(meeting._id);
     const waitingList = this.canManageWaitingRoom(finalParticipant, finalMeeting)
@@ -1562,7 +1614,9 @@ export class MeetingService {
       );
     }
 
-    const serializedMeeting = await this.serializeMeeting(meeting);
+    const serializedMeeting = await this.serializeMeeting(meeting, undefined, {
+      includeInvitees: participant.role === 'host',
+    });
     const serializedSelf = this.serializeParticipant(participant);
 
     if (participant.admissionStatus === 'ADMITTED') {
@@ -2031,7 +2085,9 @@ export class MeetingService {
     const finalAdmittedDoc: IMeetingParticipant = admitted;
     const finalOutboxId: Types.ObjectId = outboxId;
 
-    const serializedMeeting = await this.serializeMeeting(finalMeetingDoc);
+    const serializedMeeting = await this.serializeMeeting(finalMeetingDoc, undefined, {
+      includeInvitees: finalMeetingDoc.hostId.toString() === actorUserId,
+    });
     const serializedParticipant = this.serializeParticipant(finalAdmittedDoc);
     const waitingList = await this.getWaitingParticipants(meeting._id);
 
@@ -2665,7 +2721,11 @@ export class MeetingService {
       this.realtime.emitLockChanged(meeting._id.toString(), isLocked, actorUserId, updated.version);
     }
 
-    return { meeting: await this.serializeMeeting(updated) };
+    return {
+      meeting: await this.serializeMeeting(updated, undefined, {
+        includeInvitees: updated.hostId.toString() === actorUserId,
+      }),
+    };
   }
 
   /**
@@ -2704,6 +2764,9 @@ export class MeetingService {
     if (input.allowCoHostLock !== undefined) {
       updateSet['settings.allowCoHostLock'] = input.allowCoHostLock;
     }
+    if (input.allowParticipantWhiteboard !== undefined) {
+      updateSet['settings.allowParticipantWhiteboard'] = input.allowParticipantWhiteboard;
+    }
 
     const now = new Date();
     const updated = await Meeting.findOneAndUpdate(
@@ -2739,7 +2802,7 @@ export class MeetingService {
 
     this.realtime.emitSettingsUpdated(meeting._id.toString(), updated.title, updated.settings);
 
-    return { meeting: await this.serializeMeeting(updated) };
+    return { meeting: await this.serializeMeeting(updated, undefined, { includeInvitees: true }) };
   }
 
   /**
@@ -3125,7 +3188,11 @@ export class MeetingService {
         if (txMeetingEnded) {
           await this.livekit.deleteRoom(meetingIdStr);
         } else {
-          await this.livekit.removeParticipant(meetingIdStr, userId);
+          await this.removeLiveKitParticipantBestEffort(
+            meetingIdStr,
+            userId,
+            committedLeave.admissionSessionId
+          );
         }
       } catch (err) {
         logger.error('[MeetingService] Leave cleanup failed: LiveKit SFU cleanup', {
@@ -3452,7 +3519,11 @@ export class MeetingService {
         });
       }
       try {
-        await this.livekit.removeParticipant(meetingIdStr, userId);
+        await this.removeLiveKitParticipantBestEffort(
+          meetingIdStr,
+          userId,
+          transitioned.admissionSessionId
+        );
       } catch (err) {
         logger.error('[MeetingService] Leave cleanup failed: livekit.removeParticipant', {
           metadata: {
@@ -3928,6 +3999,11 @@ export class MeetingService {
       await this.hooks.beforeLiveKitTokenIssue();
     }
 
+    const remainingMeetingSeconds = Math.max(
+      1,
+      Math.floor((new Date(meeting.expiresAt).getTime() - Date.now()) / 1000)
+    );
+
     const tokenBundle = await this.livekit.generateParticipantToken({
       meetingId: meeting._id.toString(),
       userId: participant.userId.toString(),
@@ -3936,6 +4012,7 @@ export class MeetingService {
       maxParticipants: meeting.maxParticipants,
       tokenEpoch: expectedTokenEpoch,
       sessionId: participant.admissionSessionId || undefined,
+      maxTtlSeconds: remainingMeetingSeconds,
       gatewayUrl: options?.gatewayUrl,
       requestId,
     });
