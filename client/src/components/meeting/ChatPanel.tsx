@@ -13,8 +13,12 @@ import {
   RotateCw,
   X,
   Clock,
+  Download,
+  PenTool,
 } from 'lucide-react';
 import type { ChatMessage } from '@/types/chat';
+
+const WHITEBOARD_FILE_TOKEN_REGEX = /\[\[wb-file:([^|\]]+)\|([^\]]+)\]\]/;
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -23,6 +27,7 @@ interface ChatPanelProps {
   onLoadOlder: () => void;
   onSendMessage: (content: string) => Promise<boolean>;
   onRetryMessage: (failedMsg: ChatMessage) => void;
+  onDownloadFile?: (fileId: string, filename: string) => void | Promise<void>;
   currentUserId?: string;
   error: string | null;
   onClearError: () => void;
@@ -36,6 +41,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onLoadOlder,
   onSendMessage,
   onRetryMessage,
+  onDownloadFile,
   currentUserId,
   error,
   onClearError,
@@ -234,7 +240,41 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     : 'bg-[#1C1F24] border-white/10 text-[#EAECEE] rounded-tl-sm'
                 }`}
               >
-                {msg.content}
+                {(() => {
+                  const match = WHITEBOARD_FILE_TOKEN_REGEX.exec(msg.content);
+                  if (!match) return msg.content;
+                  const [, wbFileId, wbFilename] = match;
+                  const bodyText = msg.content.replace(WHITEBOARD_FILE_TOKEN_REGEX, '').trim();
+                  return (
+                    <div className="space-y-2">
+                      {bodyText && <p className="whitespace-pre-wrap">{bodyText}</p>}
+                      <div className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[#111316]/80 border border-[#5FA399]/30">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="p-1.5 rounded-lg bg-[#2F6F68]/25 text-[#5FA399] shrink-0">
+                            <PenTool className="w-3.5 h-3.5" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold text-white truncate">
+                              Whiteboard Notes
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">{wbFilename}</p>
+                          </div>
+                        </div>
+                        {onDownloadFile && (
+                          <button
+                            type="button"
+                            data-action="download-whiteboard-notes"
+                            onClick={() => void onDownloadFile(wbFileId, wbFilename)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2F6F68] hover:bg-[#255A54] text-white text-[11px] font-semibold shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+                          >
+                            <Download className="w-3 h-3" aria-hidden="true" />
+                            <span>Download</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Delivery State & Retry */}

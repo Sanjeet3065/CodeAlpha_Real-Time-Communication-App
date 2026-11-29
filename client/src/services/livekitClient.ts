@@ -10,6 +10,7 @@ import { ApiError } from './authApi.ts';
 import { getMeetingErrorMessage } from './meetingApi.ts';
 import {
   classifyMediaDeviceError,
+  getPreferredCameraResolution,
   isAudioOutputSelectionSupported,
   isScreenShareSupported,
   parseLiveKitUserId,
@@ -947,7 +948,7 @@ export class LiveKitRoomController {
           enabled
             ? {
                 ...(targetDeviceId ? { deviceId: targetDeviceId } : {}),
-                resolution: VideoPresets.h720.resolution,
+                resolution: getPreferredCameraResolution(),
               }
             : undefined
         );
@@ -1184,11 +1185,30 @@ export class LiveKitRoomController {
    * (invoked on browser `devicechange`), falling back safely or disabling the track.
    */
   public async handleActiveDeviceDisconnected(
-    kind: 'audioinput' | 'videoinput',
+    kind: 'audioinput' | 'videoinput' | 'audiooutput',
     fallbackDeviceId?: string
   ): Promise<void> {
     if (this.isDisposed || this.isTerminal) return;
-    const label = kind === 'audioinput' ? 'microphone' : 'camera';
+    const label =
+      kind === 'audioinput'
+        ? 'microphone'
+        : kind === 'videoinput'
+          ? 'camera'
+          : 'speaker output';
+
+    if (kind === 'audiooutput') {
+      if (fallbackDeviceId && isAudioOutputSelectionSupported()) {
+        const switched = await this.switchDevice('audiooutput', fallbackDeviceId);
+        if (switched) {
+          this.updateMediaSnapshot({
+            mediaNotice: `Previous ${label} was disconnected. Switched to an available speaker.`,
+          });
+          return;
+        }
+      }
+      this.activeDeviceIds.audiooutput = '';
+      return;
+    }
 
     if (fallbackDeviceId) {
       const switched = await this.switchDevice(kind, fallbackDeviceId);
@@ -1334,7 +1354,7 @@ export class LiveKitRoomController {
               videoEncoding: VideoPresets.h720.encoding,
             },
             videoCaptureDefaults: {
-              resolution: VideoPresets.h720.resolution,
+              resolution: getPreferredCameraResolution(),
             },
             audioCaptureDefaults: {
               echoCancellation: true,

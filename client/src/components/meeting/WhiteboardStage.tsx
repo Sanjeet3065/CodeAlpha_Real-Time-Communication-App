@@ -24,7 +24,9 @@ export interface WhiteboardStageProps {
   livekitParticipants: ParticipantMediaState[];
   currentUserId: string;
   currentUserName: string;
+  isHost: boolean;
   isLiveKitConnected: boolean;
+  onShareNotesToChat?: (payload: { imageBlob: Blob; summaryText: string }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -48,11 +50,38 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   livekitParticipants,
   currentUserId,
   currentUserName,
+  isHost,
   isLiveKitConnected,
+  onShareNotesToChat,
   onClose,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isVideoStripOpen, setIsVideoStripOpen] = useState(true);
+  const [isSharingToChat, setIsSharingToChat] = useState(false);
+
+  // Share whiteboard snapshot + notes to Meeting Chat so participants can download
+  const handleShareToChat = useCallback(async () => {
+    if (!onShareNotesToChat || !isHost || isSharingToChat) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    setIsSharingToChat(true);
+    try {
+      const imageBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((blob) => resolve(blob), 'image/png')
+      );
+      if (!imageBlob) return;
+      const textNotes = Array.from(whiteboard.elements.values())
+        .filter((el) => el.type === 'text' && typeof el.text === 'string' && el.text.trim())
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+        .map((el) => el.text!.trim())
+        .join('\n');
+      await onShareNotesToChat({ imageBlob, summaryText: textNotes });
+    } catch (err) {
+      console.error('Failed to share whiteboard notes to chat:', err);
+    } finally {
+      setIsSharingToChat(false);
+    }
+  }, [onShareNotesToChat, isHost, isSharingToChat, whiteboard.elements]);
 
   // Export Whiteboard as PNG
   const handleExportPng = useCallback(() => {
@@ -140,14 +169,23 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             v{whiteboard.version}
           </span>
 
-          {/* Live Collaborators Count */}
-          <span
-            data-badge="collaborators-count"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#2F6F68]/25 text-[#5FA399] border border-[#5FA399]/30"
-          >
-            <Users className="w-3 h-3" />
-            <span>{activeCollaboratorCount} collaborating</span>
-          </span>
+          {/* Live Collaborators / Host Presenting Badge */}
+          {isHost ? (
+            <span
+              data-badge="collaborators-count"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#2F6F68]/25 text-[#5FA399] border border-[#5FA399]/30"
+            >
+              <Users className="w-3 h-3" />
+              <span>{activeCollaboratorCount} viewing</span>
+            </span>
+          ) : (
+            <span
+              data-badge="host-presenting"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6F68]/25 text-[#5FA399] border border-[#5FA399]/30"
+            >
+              <span>Host Presenting · View Only</span>
+            </span>
+          )}
         </div>
 
         {/* Header Actions */}
@@ -174,17 +212,19 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             )}
           </button>
 
-          {/* Close Whiteboard Stage */}
-          <button
-            type="button"
-            data-action="close-whiteboard"
-            aria-label="Close whiteboard"
-            title="Close Whiteboard (W)"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {/* Close Whiteboard Stage (Host only) */}
+          {isHost && (
+            <button
+              type="button"
+              data-action="close-whiteboard"
+              aria-label="Close whiteboard"
+              title="Close Whiteboard (W)"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -261,6 +301,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           remoteCursors={whiteboard.remoteCursors}
           currentUserId={currentUserId}
           currentUserName={currentUserName}
+          readOnly={!isHost}
         />
 
         {/* Floating Toolbar Dock */}
@@ -279,8 +320,11 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             onUndo={whiteboard.undo}
             onRedo={whiteboard.redo}
             onClearBoard={whiteboard.clearBoard}
-            canClearBoard={whiteboard.canClearBoard}
+            canClearBoard={isHost && whiteboard.canClearBoard}
             onExportPng={handleExportPng}
+            readOnly={!isHost}
+            onShareToChat={isHost && onShareNotesToChat ? () => void handleShareToChat() : undefined}
+            isSharingToChat={isSharingToChat}
           />
         </div>
       </div>

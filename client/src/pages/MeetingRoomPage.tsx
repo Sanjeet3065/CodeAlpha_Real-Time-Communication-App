@@ -39,7 +39,12 @@ import {
 import { validateMeetingCode } from '@/lib/meetingCode';
 import { meetingApi, getMeetingErrorMessage } from '@/services/meetingApi';
 import { preferencesApi } from '@/services/preferencesApi';
-import { createMeetingSocket, subscribeToMeeting } from '@/services/meetingSocket';
+import {
+  createMeetingSocket,
+  subscribeToMeeting,
+  sendSocketWhiteboardPresentation,
+} from '@/services/meetingSocket';
+import { isAudioOutputSelectionSupported } from '@/utils/mediaDevices';
 import { ApiError } from '@/services/authApi';
 import type {
   MeetingParticipantInfo,
@@ -151,9 +156,10 @@ export const MeetingRoomPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [actionToast]);
 
-  // Global meeting shortcut: 'W' toggles Whiteboard
+  // Global meeting shortcut: 'W' toggles Whiteboard (Host only)
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (self?.role !== 'host') return;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (shouldIgnoreStudioShortcut(e.target, false) || target?.isContentEditable) {
@@ -161,14 +167,20 @@ export const MeetingRoomPage: React.FC = () => {
       }
       if (e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        setIsWhiteboardOpen((prev) => !prev);
+        setIsWhiteboardOpen((prev) => {
+          const next = !prev;
+          if (socketRef.current && normalizedCode) {
+            void sendSocketWhiteboardPresentation(socketRef.current, normalizedCode, next);
+          }
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => {
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
-  }, []);
+  }, [self?.role, normalizedCode]);
 
   const syncAuthoritativeState = useCallback(async () => {
     if (!validation.isValid || !normalizedCode) {
@@ -328,6 +340,15 @@ export const MeetingRoomPage: React.FC = () => {
     onActiveDeviceRemoved: (kind, fallbackId) => {
       void handleActiveDeviceDisconnected(kind, fallbackId);
     },
+    onAudioRouteChanged: (kind, deviceId, label) => {
+      if (kind === 'audioinput') {
+        void switchDevice('audioinput', deviceId);
+        showToast('success', `Audio routed to ${label || 'connected headset'}.`);
+      } else if (kind === 'audiooutput' && isAudioOutputSelectionSupported()) {
+        void switchDevice('audiooutput', deviceId);
+        showToast('success', `Speaker routed to ${label || 'connected headphones'}.`);
+      }
+    },
   });
 
   const handleSelectDevice = useCallback(
@@ -480,6 +501,11 @@ export const MeetingRoomPage: React.FC = () => {
       });
     });
 
+    socket.on('whiteboard:presentation-updated', (payload: { isOpen?: boolean }) => {
+      if (!isMounted) return;
+      setIsWhiteboardOpen(Boolean(payload?.isOpen));
+    });
+
     return () => {
       isMounted = false;
       socket.disconnect();
@@ -527,6 +553,60 @@ export const MeetingRoomPage: React.FC = () => {
     currentUserName: self?.displayName || 'Anonymous',
     currentUserRole: currentRole,
   });
+
+  const handleToggleWhiteboard = useCallback(() => {
+    if (!isHost) return;
+    const next = !isWhiteboardOpen;
+    setIsWhiteboardOpen(next);
+    if (socketRef.current && normalizedCode) {
+      void sendSocketWhiteboardPresentation(socketRef.current, normalizedCode, next);
+    }
+  }, [isHost, isWhiteboardOpen, normalizedCode]);
+
+  const handleCloseWhiteboard = useCallback(() => {
+    if (!isHost) return;
+    setIsWhiteboardOpen(false);
+    if (socketRef.current && normalizedCode) {
+      void sendSocketWhiteboardPresentation(socketRef.current, normalizedCode, false);
+    }
+  }, [isHost, normalizedCode]);
+
+  const handleShareWhiteboardNotesToChat = useCallback(
+    async ({ imageBlob, summaryText }: { imageBlob: Blob; summaryText: string }) => {
+      if (!isHost || !normalizedCode) return;
+      if (!isFileSharingEnabled) {
+        showToast('error', 'File sharing is disabled in this environment.');
+        return;
+      }
+      try {
+        const filename = `whiteboard-notes-${normalizedCode}-${Date.now()}.png`;
+        const file = new File([imageBlob], filename, { type: 'image/png' });
+        const uploaded = await files.uploadFile(file);
+        const token = `[[wb-file:${uploaded.id}|${uploaded.originalFilename}]]`;
+        const maxSummaryLen = Math.max(0, 960 - token.length - 40);
+        const clippedSummary = summaryText
+          ? summaryText.length > maxSummaryLen
+            ? `${summaryText.slice(0, maxSummaryLen)}...`
+            : summaryText
+          : '';
+        const content = clippedSummary
+          ? `Whiteboard Notes:\n${clippedSummary}\n${token}`
+          : `Host shared whiteboard notes\n${token}`;
+        const ok = await chat.sendMessage(content);
+        if (ok) {
+          showToast('success', 'Whiteboard notes shared in Chat for participants to download.');
+        } else {
+          showToast('error', 'Notes saved to Files, but could not post message in Chat.');
+        }
+      } catch (err) {
+        showToast(
+          'error',
+          err instanceof Error ? err.message : 'Failed to share whiteboard notes to chat.'
+        );
+      }
+    },
+    [isHost, normalizedCode, isFileSharingEnabled, files, chat, showToast]
+  );
 
   const handleRefreshWaitingRoom = async () => {
     if (!normalizedCode || !canManageWaitingRoom) return;
@@ -874,6 +954,7 @@ export const MeetingRoomPage: React.FC = () => {
             onLoadOlder={chat.loadOlderMessages}
             onSendMessage={chat.sendMessage}
             onRetryMessage={chat.retryMessage}
+            onDownloadFile={files.downloadFile}
             currentUserId={self.userId}
             error={chat.error}
             onClearError={chat.clearError}
@@ -1036,8 +1117,10 @@ export const MeetingRoomPage: React.FC = () => {
               livekitParticipants={media.participants}
               currentUserId={self.userId}
               currentUserName={self.displayName}
+              isHost={isHost}
               isLiveKitConnected={livekit.status === 'connected'}
-              onClose={() => setIsWhiteboardOpen(false)}
+              onShareNotesToChat={isHost ? handleShareWhiteboardNotesToChat : undefined}
+              onClose={handleCloseWhiteboard}
             />
           ) : (
             <div className="my-auto w-full">
@@ -1156,7 +1239,7 @@ export const MeetingRoomPage: React.FC = () => {
             : undefined
         }
         isWhiteboardOpen={isWhiteboardOpen}
-        onToggleWhiteboard={() => setIsWhiteboardOpen((prev) => !prev)}
+        onToggleWhiteboard={isHost ? handleToggleWhiteboard : undefined}
         onToggleReactions={() => setIsReactionsOpen((prev) => !prev)}
         onSelectReaction={(emoji) => void chat.sendReaction(emoji)}
         onToggleMic={() => void toggleMic(devices.selectedAudioInputId || undefined)}

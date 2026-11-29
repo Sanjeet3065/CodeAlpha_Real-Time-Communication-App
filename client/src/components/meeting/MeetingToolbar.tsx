@@ -188,7 +188,42 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           <span className="hidden sm:inline">{isCameraEnabled ? 'Stop Video' : 'Start Video'}</span>
         </button>
 
-        {/* Screen Share Start / Stop (Desktop & Tablet) */}
+        {/* Phase 12 — Emoji Reactions Trigger (Visible on phone & desktop; Picker mounts at footer level) */}
+        <button
+          type="button"
+          data-control="trigger-reactions"
+          aria-label="Send reaction"
+          title="Send reaction"
+          aria-pressed={isReactionsOpen}
+          onClick={onToggleReactions}
+          className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
+            isReactionsOpen
+              ? 'bg-[#2F6F68] border-[#5FA399]/40 text-white hover:bg-[#255A54]'
+              : 'bg-[#1C1F24] border-white/10 text-white hover:bg-[#2B3038]'
+          }`}
+        >
+          <Smile className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
+          <span className="hidden sm:inline">React</span>
+        </button>
+
+        {/* Audio / Video Devices (Visible on phone & desktop) */}
+        <button
+          type="button"
+          data-control="open-devices"
+          aria-label="Audio and video device settings"
+          title="Select microphone, camera, and speaker"
+          onClick={onOpenDevices}
+          className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+        >
+          {isSwitchingDevice ? (
+            <Loader2 className="w-4 h-4 animate-spin text-[#5FA399]" aria-hidden="true" />
+          ) : (
+            <SlidersHorizontal className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
+          )}
+          <span className="hidden lg:inline">Devices</span>
+        </button>
+
+        {/* Screen Share Start / Stop (Desktop & Tablet only; phone uses More menu) */}
         <button
           type="button"
           data-control="toggle-screenshare"
@@ -214,25 +249,8 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           <span>{isScreenSharing ? 'Stop' : 'Share'}</span>
         </button>
 
-        {/* Audio / Video Devices (Desktop & Tablet) */}
-        <button
-          type="button"
-          data-control="open-devices"
-          aria-label="Audio and video device settings"
-          title="Select microphone, camera, and speaker"
-          onClick={onOpenDevices}
-          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
-        >
-          {isSwitchingDevice ? (
-            <Loader2 className="w-4 h-4 animate-spin text-[#5FA399]" aria-hidden="true" />
-          ) : (
-            <SlidersHorizontal className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-          )}
-          <span className="hidden lg:inline">Devices</span>
-        </button>
-
-        {/* Phase 14 — Whiteboard Toggle Button */}
-        {onToggleWhiteboard && (
+        {/* Phase 14 — Whiteboard Toggle Button (Host only on tablet/desktop; never shown on phone) */}
+        {isHost && onToggleWhiteboard && (
           <button
             type="button"
             data-control="toggle-whiteboard"
@@ -240,14 +258,14 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             title={isWhiteboardOpen ? 'Close Whiteboard (W)' : 'Open Whiteboard (W)'}
             aria-pressed={isWhiteboardOpen}
             onClick={onToggleWhiteboard}
-            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
+            className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
               isWhiteboardOpen
                 ? 'bg-[#2F6F68] border-[#5FA399]/40 text-white hover:bg-[#255A54]'
                 : 'bg-[#1C1F24] border-white/10 text-white hover:bg-[#2B3038]'
             }`}
           >
             <PenTool className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-            <span className="hidden sm:inline">Board</span>
+            <span>Board</span>
           </button>
         )}
 
@@ -277,7 +295,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           )}
         </button>
 
-        {/* Phase 13 — Files Toggle Button */}
+        {/* Phase 13 — Files Toggle Button (Desktop & Tablet only; phone uses More menu) */}
         {onToggleFiles && (
           <button
             type="button"
@@ -286,50 +304,24 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             title={isFilesOpen ? 'Close files' : 'Open files'}
             aria-pressed={isFilesOpen}
             onClick={onToggleFiles}
-            className={`relative inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
+            className={`hidden sm:inline-flex relative items-center justify-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
               isFilesOpen
                 ? 'bg-[#2F6F68] border-[#5FA399]/40 text-white hover:bg-[#255A54]'
                 : 'bg-[#1C1F24] border-white/10 text-white hover:bg-[#2B3038]'
             }`}
           >
             <FolderDown className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-            <span className="hidden sm:inline">Files</span>
+            <span>Files</span>
             {filesCount > 0 && (
               <span
                 data-badge="files-count"
-                className="px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#2F6F68] rounded-full border border-white/20 hidden sm:inline"
-              >
-                {filesCount}
-              </span>
-            )}
-            {filesCount > 0 && (
-              <span
-                aria-hidden="true"
-                className="sm:hidden absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold text-white bg-[#2F6F68] rounded-full border border-white/20"
+                className="px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#2F6F68] rounded-full border border-white/20"
               >
                 {filesCount}
               </span>
             )}
           </button>
         )}
-
-        {/* Phase 12 — Emoji Reactions Trigger (Desktop & Tablet; Picker mounts at footer level for mobile + desktop) */}
-        <button
-          type="button"
-          data-control="trigger-reactions"
-          aria-label="Send reaction"
-          title="Send reaction"
-          aria-pressed={isReactionsOpen}
-          onClick={onToggleReactions}
-          className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] ${
-            isReactionsOpen
-              ? 'bg-[#2F6F68] border-[#5FA399]/40 text-white hover:bg-[#255A54]'
-              : 'bg-[#1C1F24] border-white/10 text-white hover:bg-[#2B3038]'
-          }`}
-        >
-          <Smile className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-          <span>React</span>
-        </button>
 
         {/* Mobile More Actions Menu (DEF-17-03) */}
         <div ref={moreMenuRef} className="relative sm:hidden">
@@ -374,25 +366,6 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
                 {isScreenSharing && <span className="w-2 h-2 rounded-full bg-[#2F6F68]" />}
               </button>
 
-              {onToggleWhiteboard && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-control="mobile-whiteboard"
-                  onClick={() => {
-                    setIsMoreMenuOpen(false);
-                    onToggleWhiteboard();
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-medium hover:bg-white/10 transition-colors text-left"
-                >
-                  <span className="flex items-center gap-2">
-                    <PenTool className="w-4 h-4 text-[#5FA399]" />
-                    <span>Whiteboard</span>
-                  </span>
-                  {isWhiteboardOpen && <span className="w-2 h-2 rounded-full bg-[#2F6F68]" />}
-                </button>
-              )}
-
               {onToggleFiles && (
                 <button
                   type="button"
@@ -415,38 +388,6 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
                   )}
                 </button>
               )}
-
-              <button
-                type="button"
-                role="menuitem"
-                data-control="mobile-reactions"
-                onClick={() => {
-                  setIsMoreMenuOpen(false);
-                  onToggleReactions();
-                }}
-                className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-medium hover:bg-white/10 transition-colors text-left"
-              >
-                <span className="flex items-center gap-2">
-                  <Smile className="w-4 h-4 text-[#5FA399]" />
-                  <span>Reactions</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                data-control="mobile-devices"
-                onClick={() => {
-                  setIsMoreMenuOpen(false);
-                  onOpenDevices();
-                }}
-                className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-medium hover:bg-white/10 transition-colors text-left"
-              >
-                <span className="flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-[#5FA399]" />
-                  <span>Audio & Video Devices</span>
-                </span>
-              </button>
 
               <button
                 type="button"

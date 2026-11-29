@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
@@ -39,11 +39,13 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
   aspectClassName,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [isPortraitStream, setIsPortraitStream] = useState(false);
   const showLiveVideo = Boolean(isCameraEnabled && videoTrack);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !videoTrack || !isCameraEnabled) {
+      setIsPortraitStream(false);
       return;
     }
 
@@ -57,6 +59,19 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
       el.srcObject = null;
     };
   }, [videoTrack, isCameraEnabled]);
+
+  const handleVideoDimensionChange = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const el = e.currentTarget;
+    if (el.videoWidth > 0 && el.videoHeight > 0) {
+      setIsPortraitStream(el.videoHeight > el.videoWidth);
+    }
+  };
+
+  const isCompactTile = aspectClassName.includes('h-full');
+  const resolvedAspectClassName =
+    showLiveVideo && isPortraitStream && !isCompactTile
+      ? 'aspect-[3/4] max-w-[260px] max-h-[340px] mx-auto w-full md:max-w-none md:max-h-none md:aspect-video'
+      : aspectClassName;
 
   const roleBadge =
     role === 'host' ? (
@@ -79,7 +94,7 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
       data-camera-on={showLiveVideo ? 'true' : 'false'}
       data-mic-on={isMicEnabled ? 'true' : 'false'}
       aria-label={`${displayName}${isLocal ? ' (You)' : ''}, microphone ${isMicEnabled ? 'on' : 'muted'}, camera ${showLiveVideo ? 'on' : 'off'}${isSpeaking ? ', speaking' : ''}`}
-      className={`relative overflow-hidden rounded-2xl bg-[#181B20] border-2 transition-[border-color,box-shadow] duration-200 select-none ${aspectClassName} ${
+      className={`relative overflow-hidden rounded-2xl bg-[#181B20] border-2 transition-[border-color,box-shadow] duration-200 select-none ${resolvedAspectClassName} ${
         isSpeaking
           ? 'border-[#5FA399] shadow-[0_0_0_2px_rgba(22,139,131,0.35)]'
           : isLocal
@@ -94,7 +109,11 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover bg-[#111316] ${isLocal ? '-scale-x-100' : ''}`}
+          onLoadedMetadata={handleVideoDimensionChange}
+          onResize={handleVideoDimensionChange}
+          className={`w-full h-full bg-[#111316] ${
+            isPortraitStream ? 'object-cover object-top md:object-contain' : 'object-cover'
+          } ${isLocal ? '-scale-x-100' : ''}`}
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center bg-[#181B20] px-3 text-center">

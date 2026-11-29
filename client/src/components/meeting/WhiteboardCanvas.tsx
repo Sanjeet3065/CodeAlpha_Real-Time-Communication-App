@@ -26,6 +26,7 @@ interface WhiteboardCanvasProps {
   remoteCursors: Map<string, WhiteboardCursor>;
   currentUserId: string;
   currentUserName: string;
+  readOnly?: boolean;
   canvasRef?: React.RefObject<HTMLCanvasElement>;
 }
 
@@ -48,6 +49,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   remoteCursors,
   currentUserId,
   currentUserName,
+  readOnly = false,
   canvasRef: externalCanvasRef,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -485,8 +487,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     const canvasPt = screenToCanvas(e.clientX, e.clientY);
 
-    // Pan tool or Middle Click
-    if (activeTool === 'pan' || e.button === 1) {
+    // Pan tool, Middle Click, or read-only viewer pan
+    if (readOnly || activeTool === 'pan' || e.button === 1) {
       isPanningRef.current = true;
       panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
       return;
@@ -540,8 +542,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvasPt = screenToCanvas(e.clientX, e.clientY);
 
-    // Broadcast cursor position to remote participants
-    onBroadcastCursor(canvasPt.x, canvasPt.y);
+    // Broadcast cursor position to remote participants when editing
+    if (!readOnly) {
+      onBroadcastCursor(canvasPt.x, canvasPt.y);
+    }
 
     if (isPanningRef.current) {
       setPan({
@@ -735,6 +739,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
   // Commit text input
   const handleCommitText = () => {
+    if (readOnly) {
+      setTextInput((prev) => ({ ...prev, visible: false, text: '' }));
+      return;
+    }
     if (textInput.text.trim()) {
       const elementId = `text_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
       onAddElement({
@@ -773,7 +781,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         onPointerLeave={handlePointerUp}
         onWheel={handleWheel}
         className={`w-full h-full touch-none block ${
-          activeTool === 'pan'
+          readOnly || activeTool === 'pan'
             ? 'cursor-grab active:cursor-grabbing'
             : activeTool === 'select'
             ? 'cursor-default'

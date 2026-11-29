@@ -2,12 +2,14 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   createLocalAudioTrack,
   createLocalVideoTrack,
-  VideoPresets,
   type LocalAudioTrack,
   type LocalVideoTrack,
 } from 'livekit-client';
 import { preferencesApi } from '@/services/preferencesApi';
-import { classifyMediaDeviceError } from '@/utils/mediaDevices';
+import {
+  classifyMediaDeviceError,
+  getPreferredCameraResolution,
+} from '@/utils/mediaDevices';
 import { useMediaDevices } from './useMediaDevices';
 import type { MediaPermissionState, PreJoinMediaChoice } from '@/types/meeting';
 
@@ -113,6 +115,11 @@ export function usePreJoinMediaPreview() {
         }
       }
     },
+    onAudioRouteChanged: (kind, deviceId) => {
+      if (kind === 'audioinput' && audioTrackRef.current) {
+        void startMicPreview(deviceId);
+      }
+    },
   });
 
   const startCameraPreview = useCallback(
@@ -125,7 +132,7 @@ export function usePreJoinMediaPreview() {
       try {
         const track = await createLocalVideoTrack({
           ...(deviceId ? { deviceId } : {}),
-          resolution: VideoPresets.h720.resolution,
+          resolution: getPreferredCameraResolution(),
         });
         if (!mountedRef.current || opId !== videoOpCounterRef.current) {
           track.stop();

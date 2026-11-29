@@ -282,3 +282,16 @@ export function computeVideoGridLayout(participantCount: number): VideoGridLayou
     maxContainerClassName: 'w-full',
   };
 }
+
+/**
+ * Selects natural capture resolution based on client form factor so mobile
+ * front cameras preserve head-to-shoulders framing instead of cropping to 16:9.
+ */
+export function getPreferredCameraResolution(userAgent?: string): {
+  width: number;
+  height: number;
+} {
+  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  return isMobile ? { width: 540, height: 720 } : { width: 1280, height: 720 };
+}

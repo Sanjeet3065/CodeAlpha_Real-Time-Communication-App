@@ -126,7 +126,10 @@ export function useLiveKitConnection({
   );
 
   const handleActiveDeviceDisconnected = useCallback(
-    async (kind: 'audioinput' | 'videoinput', fallbackDeviceId?: string): Promise<void> => {
+    async (
+      kind: 'audioinput' | 'videoinput' | 'audiooutput',
+      fallbackDeviceId?: string
+    ): Promise<void> => {
       if (controllerRef.current) {
         await controllerRef.current.handleActiveDeviceDisconnected(kind, fallbackDeviceId);
       }

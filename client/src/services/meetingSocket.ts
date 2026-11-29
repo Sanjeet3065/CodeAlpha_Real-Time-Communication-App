@@ -181,6 +181,22 @@ export function sendSocketWhiteboardClear(
   });
 }
 
+export function sendSocketWhiteboardPresentation(
+  socket: Socket,
+  meetingCode: string,
+  isOpen: boolean
+): Promise<{ ok: boolean; isOpen?: boolean; error?: string; code?: string }> {
+  return new Promise((resolve) => {
+    socket.emit(
+      'whiteboard:presentation',
+      { meetingCode, isOpen },
+      (ack: { ok: boolean; isOpen?: boolean; error?: string; code?: string }) => {
+        resolve(ack || { ok: false, error: 'No response from server.', code: 'SOCKET_TIMEOUT' });
+      }
+    );
+  });
+}
+
 let sharedSocket: Socket | null = null;
 export function getMeetingSocket(): Socket {
   if (!sharedSocket || sharedSocket.disconnected) {

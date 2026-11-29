@@ -65,6 +65,8 @@ export class MeetingRealtimeHub {
   // lock broadcasts from contradicting authoritative MongoDB state.
   private readonly endedMeetingIds = new Set<string>();
   private readonly lastLockVersionByMeeting = new Map<string, number>();
+  // Tracks whether the host currently has live whiteboard presentation open per meeting
+  private readonly whiteboardPresentationByMeeting = new Map<string, boolean>();
   // Per-meeting serialized emission queue so admission and termination broadcasts
   // on a hub cannot interleave out of order.
   private readonly meetingEmissionQueues = new Map<string, Promise<unknown>>();
@@ -460,6 +462,13 @@ export class MeetingRealtimeHub {
                 }
               }
 
+              if (this.whiteboardPresentationByMeeting.get(meetingId)) {
+                socket.emit('whiteboard:presentation-updated', {
+                  meetingId,
+                  isOpen: true,
+                });
+              }
+
               ack?.({ ok: true, status: 'ADMITTED' });
             } else {
               ack?.({ ok: true, status: 'WAITING' });
@@ -750,6 +759,82 @@ export class MeetingRealtimeHub {
         }
       );
 
+      // Host-only live Whiteboard presentation broadcast (auto-opens/closes viewer for all participants)
+      socket.on(
+        'whiteboard:presentation',
+        async (
+          payload: { meetingCode?: unknown; isOpen?: unknown },
+          ack?: (response: { ok: boolean; isOpen?: boolean; error?: string; code?: string }) => void
+        ) => {
+          if (!checkRateLimit()) {
+            ack?.({ ok: false, code: 'RATE_LIMIT_EXCEEDED', error: 'Too many socket requests.' });
+            return;
+          }
+          const userData = socket.data as SocketUserData | undefined;
+          if (!userData?.userId) {
+            ack?.({ ok: false, code: 'UNAUTHORIZED', error: 'Authentication required.' });
+            return;
+          }
+          const rawCode = typeof payload?.meetingCode === 'string' ? payload.meetingCode : '';
+          const normalizedCode = normalizeMeetingCode(rawCode);
+          if (!normalizedCode) {
+            ack?.({ ok: false, code: 'INVALID_MEETING_CODE', error: 'Invalid meeting code.' });
+            return;
+          }
+          const nextOpen = Boolean(payload?.isOpen);
+
+          try {
+            const meeting = await Meeting.findOne({ meetingCode: normalizedCode })
+              .select('_id status expiresAt')
+              .lean();
+            if (
+              !meeting ||
+              meeting.status === 'ENDED' ||
+              meeting.status === 'EXPIRED' ||
+              new Date() >= new Date(meeting.expiresAt)
+            ) {
+              ack?.({ ok: false, code: 'MEETING_ENDED', error: 'Meeting is no longer active.' });
+              return;
+            }
+
+            const participant = await MeetingParticipant.findOne({
+              meetingId: meeting._id,
+              userId: userData.userId,
+              admissionStatus: 'ADMITTED',
+            })
+              .select('role')
+              .lean();
+
+            if (!participant || participant.role !== 'host') {
+              ack?.({
+                ok: false,
+                code: 'FORBIDDEN',
+                error: 'Only the meeting host can present or control the whiteboard.',
+              });
+              return;
+            }
+
+            const meetingId = meeting._id.toString();
+            this.whiteboardPresentationByMeeting.set(meetingId, nextOpen);
+            this.io?.to(this.admittedChannel(meetingId)).emit('whiteboard:presentation-updated', {
+              meetingId,
+              isOpen: nextOpen,
+              presenterId: userData.userId,
+            });
+            ack?.({ ok: true, isOpen: nextOpen });
+          } catch (err) {
+            ack?.({
+              ok: false,
+              code: 'WHITEBOARD_PRESENTATION_ERROR',
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Failed to update whiteboard presentation state.',
+            });
+          }
+        }
+      );
+
       socket.on('disconnect', async () => {
         const userData = socket.data as SocketUserData | undefined;
         if (!userData) return;
@@ -778,6 +863,7 @@ export class MeetingRealtimeHub {
     this.activeSocketsByMember.clear();
     this.endedMeetingIds.clear();
     this.lastLockVersionByMeeting.clear();
+    this.whiteboardPresentationByMeeting.clear();
     this.meetingEmissionQueues.clear();
   }
 
@@ -797,6 +883,7 @@ export class MeetingRealtimeHub {
     this.activeSocketsByMember.clear();
     this.endedMeetingIds.clear();
     this.lastLockVersionByMeeting.clear();
+    this.whiteboardPresentationByMeeting.clear();
     this.meetingEmissionQueues.clear();
   }
 
@@ -813,6 +900,7 @@ export class MeetingRealtimeHub {
   }
 
   private clearLocalMeetingState(meetingId: string): void {
+    this.whiteboardPresentationByMeeting.delete(meetingId);
     const prefix = `${meetingId}:`;
     for (const key of Array.from(this.activeSocketsByMember.keys())) {
       if (key.startsWith(prefix)) {
