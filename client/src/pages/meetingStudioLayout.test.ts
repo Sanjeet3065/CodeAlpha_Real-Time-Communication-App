@@ -95,11 +95,13 @@ describe('Task 8 Live Meeting Studio', () => {
     assert.ok(!src.includes('z-25'), 'No z-25');
   });
 
-  it('ReactionPicker has no animate-in, fade-in, zoom-in-95', () => {
+  it('ReactionPicker has no animate-in, fade-in, zoom-in-95 and avoids -translate-x-1/2 animation collision', () => {
     const src = readFileSync(join(root, 'src/components/meeting/ReactionPicker.tsx'), 'utf8');
     assert.ok(!src.includes('animate-in'), 'No animate-in');
     assert.ok(!src.includes('fade-in'), 'No fade-in');
     assert.ok(!src.includes('zoom-in-95'), 'No zoom-in-95');
+    assert.ok(src.includes('inset-x-0') && src.includes('justify-center'), 'Center popover across viewport safely');
+    assert.ok(!src.includes('-translate-x-1/2'), 'Avoid transform collision with cly-animate-popover');
   });
 
   // ── Modals use ModalShell ─────────────────────────────────────────────────
