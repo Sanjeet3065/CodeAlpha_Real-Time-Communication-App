@@ -7,7 +7,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import type { User, LoginData, RegisterData, GoogleAuthData } from '@/types/auth';
-import { ApiError, authApi } from '@/services/authApi';
+import { ApiError, authApi, authStorage, isAccessTokenFresh } from '@/services/authApi';
 
 export interface AuthContextType {
   user: User | null;
@@ -83,6 +83,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const initAuth = useCallback(async () => {
     try {
+      const existingToken = authStorage.getAccessToken();
+      if (isAccessTokenFresh(existingToken, 120)) {
+        // Access token is still fresh — validate profile without rotating the refresh token
+        const profile = await authApi.getMe();
+        setUserAndCache(profile);
+        return;
+      }
+
       const response = await authApi.refresh();
       if (response && response.user) {
         setUserAndCache(response.user);
@@ -90,12 +98,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUserAndCache(null);
       }
     } catch (err) {
-      // Only clear cached user when the server explicitly rejects the session (401/403).
-      // Preserve session across transient network drops or backend cold-start wakeups.
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        if (err.code !== 'CONCURRENT_REFRESH') {
-          setUserAndCache(null);
-        }
+      // Only clear cached user when the server explicitly rejects the session (401/403),
+      // excluding transient CONCURRENT_REFRESH races. Preserve session across network drops,
+      // 429 rate limits, or backend cold-start wakeups.
+      if (
+        err instanceof ApiError &&
+        (err.status === 401 || err.status === 403) &&
+        err.code !== 'CONCURRENT_REFRESH'
+      ) {
+        setUserAndCache(null);
       }
     } finally {
       setIsLoading(false);

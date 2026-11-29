@@ -592,9 +592,21 @@ export async function googleAuth(
 
 export async function refresh(req: Request, res: Response): Promise<void> {
   try {
-    const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
+    const bodyToken =
+      typeof req.body?.refreshToken === 'string' && req.body.refreshToken.trim().length > 0
+        ? req.body.refreshToken.trim()
+        : null;
+    const cookieToken =
+      typeof req.cookies?.[REFRESH_COOKIE_NAME] === 'string' &&
+      req.cookies[REFRESH_COOKIE_NAME].trim().length > 0
+        ? req.cookies[REFRESH_COOKIE_NAME].trim()
+        : null;
 
-    if (!refreshToken || typeof refreshToken !== 'string') {
+    const candidateTokens = Array.from(
+      new Set([bodyToken, cookieToken].filter((t): t is string => Boolean(t)))
+    );
+
+    if (candidateTokens.length === 0) {
       res.status(401).json({
         status: 401,
         code: 'MISSING_REFRESH_TOKEN',
@@ -604,14 +616,24 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const hashedToken = hashToken(refreshToken);
+    const candidateHashes = candidateTokens.map((t) => hashToken(t));
+    const nowUpdate = new Date();
 
-    // Atomically find and invalidate active session to avoid race conditions
-    const activeSession = await AuthSession.findOneAndUpdate(
-      { refreshTokenHash: hashedToken, isValid: true },
-      { isValid: false, rotatedAt: new Date() },
-      { new: false }
-    );
+    // Atomically find and invalidate an active session across candidates (preferring latest client body token)
+    let activeSession = null;
+    let hashedToken = candidateHashes[0];
+    for (const candidateHash of candidateHashes) {
+      const found = await AuthSession.findOneAndUpdate(
+        { refreshTokenHash: candidateHash, isValid: true },
+        { isValid: false, rotatedAt: nowUpdate },
+        { new: false }
+      );
+      if (found) {
+        activeSession = found;
+        hashedToken = candidateHash;
+        break;
+      }
+    }
 
     // If an active session was found and rotated atomically
     if (activeSession) {
@@ -753,14 +775,20 @@ export async function refresh(req: Request, res: Response): Promise<void> {
 
 export async function logout(req: Request, res: Response): Promise<void> {
   try {
-    const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
+    const candidateTokens = Array.from(
+      new Set(
+        [req.body?.refreshToken, req.cookies?.[REFRESH_COOKIE_NAME]].filter(
+          (t): t is string => typeof t === 'string' && t.trim().length > 0
+        )
+      )
+    );
 
-    if (refreshToken && typeof refreshToken === 'string') {
-      const hashedToken = hashToken(refreshToken);
-      const session = await AuthSession.findOne({ refreshTokenHash: hashedToken });
-      if (session) {
-        // Revoke the specific session family
-        await AuthSession.updateMany({ familyId: session.familyId }, { isValid: false });
+    if (candidateTokens.length > 0) {
+      const hashes = candidateTokens.map((t) => hashToken(t.trim()));
+      const sessions = await AuthSession.find({ refreshTokenHash: { $in: hashes } });
+      const familyIds = Array.from(new Set(sessions.map((s) => s.familyId).filter(Boolean)));
+      if (familyIds.length > 0) {
+        await AuthSession.updateMany({ familyId: { $in: familyIds } }, { isValid: false });
       }
     } else if (req.user?.sub) {
       // Invalidate active sessions if explicitly authenticated via access token

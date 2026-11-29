@@ -19,44 +19,77 @@ let activeAuthRefreshPromise: Promise<AuthResponse> | null = null;
 let persistRefreshAcrossSessions = true;
 
 const REFRESH_TOKEN_STORAGE_KEY = 'cly_refresh_token';
+const ACCESS_TOKEN_STORAGE_KEY = 'cly_access_token';
 
-function readStoredRefreshToken(): string | null {
+function readStoredValue(key: string): string | null {
   try {
     if (typeof window === 'undefined') return null;
-    return (
-      window.localStorage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
-      window.sessionStorage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
-      null
-    );
+    return window.localStorage?.getItem(key) || window.sessionStorage?.getItem(key) || null;
   } catch {
     return null;
   }
 }
 
-function writeStoredRefreshToken(token: string | null): void {
+function writeStoredValue(key: string, value: string | null): void {
   try {
     if (typeof window === 'undefined') return;
-    if (!token) {
-      window.localStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-      window.sessionStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    if (!value) {
+      window.localStorage?.removeItem(key);
+      window.sessionStorage?.removeItem(key);
       return;
     }
     if (persistRefreshAcrossSessions) {
-      window.localStorage?.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
-      window.sessionStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      window.localStorage?.setItem(key, value);
+      window.sessionStorage?.removeItem(key);
     } else {
-      window.sessionStorage?.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
-      window.localStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      window.sessionStorage?.setItem(key, value);
+      window.localStorage?.removeItem(key);
     }
   } catch {
     // Ignore storage quota or private-mode errors
   }
 }
 
+function readStoredRefreshToken(): string | null {
+  return readStoredValue(REFRESH_TOKEN_STORAGE_KEY);
+}
+
+function writeStoredRefreshToken(token: string | null): void {
+  writeStoredValue(REFRESH_TOKEN_STORAGE_KEY, token);
+}
+
+/**
+ * Checks whether a JWT access token still has at least `minRemainingSeconds` before expiration.
+ */
+export function isAccessTokenFresh(token: string | null, minRemainingSeconds = 90): boolean {
+  if (!token) return false;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(base64);
+    const payload = JSON.parse(json) as { exp?: number };
+    if (typeof payload.exp !== 'number') return false;
+    return payload.exp * 1000 > Date.now() + minRemainingSeconds * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export const authStorage = {
-  getAccessToken: (): string | null => inMemoryAccessToken,
+  getAccessToken: (): string | null => {
+    if (inMemoryAccessToken !== null) {
+      return inMemoryAccessToken;
+    }
+    const persisted = readStoredValue(ACCESS_TOKEN_STORAGE_KEY);
+    if (persisted) {
+      inMemoryAccessToken = persisted;
+    }
+    return persisted;
+  },
   setAccessToken: (token: string | null): void => {
     inMemoryAccessToken = token;
+    writeStoredValue(ACCESS_TOKEN_STORAGE_KEY, token);
   },
   getRefreshToken: (): string | null => readStoredRefreshToken(),
   setRefreshToken: (token: string | null): void => {
