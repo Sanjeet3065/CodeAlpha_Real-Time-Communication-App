@@ -467,6 +467,7 @@ export function installSupabaseBridge(): void {
           allowCoHostAdmit: true,
           allowCoHostRemove: true,
           allowCoHostLock: false,
+          allowParticipantWhiteboard: false,
         },
         invitees: [],
         reminderPreferences: [15, 60],

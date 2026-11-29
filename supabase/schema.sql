@@ -233,3 +233,36 @@ CREATE INDEX IF NOT EXISTS idx_security_audit_event_type ON public.security_audi
 INSERT INTO storage.buckets (id, name, public, file_size_limit)
 VALUES ('connectly-files', 'connectly-files', false, 26214400)
 ON CONFLICT (id) DO NOTHING;
+
+-- Enable Row-Level Security and restrict direct table access strictly to trusted server service_role
+DO $$
+DECLARE
+  tbl TEXT;
+  app_tables TEXT[] := ARRAY[
+    'users',
+    'user_preferences',
+    'auth_sessions',
+    'meetings',
+    'meeting_participants',
+    'chat_messages',
+    'shared_files',
+    'whiteboards',
+    'whiteboard_operations',
+    'notifications',
+    'scheduled_reminders',
+    'meeting_realtime_events',
+    'livekit_revocation_events',
+    'livekit_revocation_state',
+    'livekit_eviction_jobs',
+    'security_audit_entries'
+  ];
+BEGIN
+  FOREACH tbl IN ARRAY app_tables LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS service_role_full_access ON public.%I', tbl);
+    EXECUTE format(
+      'CREATE POLICY service_role_full_access ON public.%I FOR ALL TO service_role USING (true) WITH CHECK (true)',
+      tbl
+    );
+  END LOOP;
+END $$;

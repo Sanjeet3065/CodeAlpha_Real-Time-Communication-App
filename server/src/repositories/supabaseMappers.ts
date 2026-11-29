@@ -553,7 +553,7 @@ export const authSessionAdapter: TableAdapter = {
 // ---------------------------------------------------------------------------
 // 4. Meeting <-> public.meetings
 // ---------------------------------------------------------------------------
-function mapMeetingRowToDoc(row: any): PlainDoc {
+export function mapMeetingRowToDoc(row: any): PlainDoc {
   const s = reviveDatesDeep(row.settings || {});
   const extra = s._connectly || {};
   const invitees = Array.isArray(extra.invitees)
@@ -589,6 +589,7 @@ function mapMeetingRowToDoc(row: any): PlainDoc {
       allowCoHostAdmit: s.allowCoHostAdmit ?? true,
       allowCoHostRemove: s.allowCoHostRemove ?? true,
       allowCoHostLock: s.allowCoHostLock ?? false,
+      allowParticipantWhiteboard: s.allowParticipantWhiteboard ?? false,
     },
     scheduledStartAt: row.scheduled_start ? new Date(row.scheduled_start) : null,
     scheduledEndAt: row.scheduled_end ? new Date(row.scheduled_end) : null,
@@ -611,7 +612,7 @@ function mapMeetingRowToDoc(row: any): PlainDoc {
   };
 }
 
-function buildMeetingPgRow(doc: PlainDoc) {
+export function buildMeetingPgRow(doc: PlainDoc) {
   const uuid = toPgUuid(doc._id);
   const nowIso = new Date().toISOString();
   const settingsJsonb = toJsonSafe({
@@ -619,6 +620,7 @@ function buildMeetingPgRow(doc: PlainDoc) {
     allowCoHostAdmit: doc.settings?.allowCoHostAdmit ?? true,
     allowCoHostRemove: doc.settings?.allowCoHostRemove ?? true,
     allowCoHostLock: doc.settings?.allowCoHostLock ?? false,
+    allowParticipantWhiteboard: doc.settings?.allowParticipantWhiteboard ?? false,
     _connectly: {
       originalHostId: doc.originalHostId || doc.hostId,
       status: doc.status || 'ACTIVE',

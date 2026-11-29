@@ -25,6 +25,7 @@ import {
   stripDangerousKeys,
 } from './textSanitizer.js';
 import { setByPath, unsetByPath } from '../repositories/supabaseDocEngine.js';
+import { buildMeetingPgRow, mapMeetingRowToDoc } from '../repositories/supabaseMappers.js';
 import { DANGEROUS_EXTENSIONS, sanitizeFilename } from '../schemas/file.schema.js';
 import { sendChatMessageSchema } from '../schemas/chat.schema.js';
 import { updateMeetingSettingsSchema } from '../schemas/meeting.schema.js';
@@ -420,5 +421,38 @@ describe('Phase 2 Deep Hardening — Sanitizers, NoSQL Guards, Archives & LiveKi
     const issuedAtSec = decoded?.nbf ?? decoded?.iat;
     assert.ok(decoded && typeof decoded.exp === 'number' && typeof issuedAtSec === 'number');
     assert.strictEqual(decoded.exp - issuedAtSec, 25);
+  });
+
+  it('preserves allowParticipantWhiteboard setting across Supabase PostgreSQL row mappers', () => {
+    const meetingId = '6650a12f84b3e8a1d044a101';
+    const hostId = '6650a12f84b3e8a1d044a102';
+    const pgRow = buildMeetingPgRow({
+      _id: meetingId,
+      meetingCode: 'cly-abc-def',
+      title: 'Supabase Sync Check',
+      hostId,
+      originalHostId: hostId,
+      status: 'ACTIVE',
+      isLocked: false,
+      maxParticipants: 25,
+      activeParticipantCount: 1,
+      settings: {
+        waitingRoomEnabled: true,
+        allowCoHostAdmit: true,
+        allowCoHostRemove: true,
+        allowCoHostLock: false,
+        allowParticipantWhiteboard: true,
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const mapped = mapMeetingRowToDoc({
+      ...pgRow,
+      created_at: pgRow.created_at,
+      updated_at: pgRow.updated_at,
+    });
+    assert.strictEqual(mapped.settings.allowParticipantWhiteboard, true);
+    assert.strictEqual(mapped.settings.waitingRoomEnabled, true);
   });
 });
