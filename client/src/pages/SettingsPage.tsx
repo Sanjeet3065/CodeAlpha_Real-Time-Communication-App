@@ -401,8 +401,8 @@ export const SettingsPage: React.FC = () => {
           </form>
         </div>
 
-        {/* Right Column: Identity Card */}
-        <div className="lg:col-span-4 space-y-6">
+        {/* Right Column: Identity Card (Desktop / Laptop only — mobile accesses this from top-right profile menu) */}
+        <div className="hidden md:block lg:col-span-4 space-y-6">
           <Card className="p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] flex items-center gap-2">

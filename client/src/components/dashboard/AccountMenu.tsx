@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   LogOut,
   Settings,
+  User,
   UserPen,
   ChevronDown,
   ShieldCheck,
@@ -152,7 +153,7 @@ export const AccountMenu: React.FC = () => {
       aria-orientation="vertical"
       aria-label="Account actions"
       onKeyDown={handleMenuKeyDown}
-      className="fixed top-16 right-3 sm:right-5 xl:right-8 z-dropdown w-72 max-w-[calc(100vw-1.5rem)] rounded-xl shadow-cly-lg bg-[#FAF9F6] dark:bg-[#1C1F24] border border-[#DDDAD0] dark:border-[#2B3038] focus:outline-none cly-animate-popover overflow-hidden"
+      className="fixed top-16 right-3 sm:right-5 xl:right-8 z-dropdown w-80 sm:w-72 max-w-[calc(100vw-1.5rem)] rounded-xl shadow-cly-lg bg-[#FAF9F6] dark:bg-[#1C1F24] border border-[#DDDAD0] dark:border-[#2B3038] focus:outline-none cly-animate-popover overflow-hidden"
     >
       {/* User Profile Header */}
       <div className="p-4 border-b border-[#DDDAD0] dark:border-[#2B3038] bg-[#F3F2EE] dark:bg-[#141619]">
@@ -199,6 +200,62 @@ export const AccountMenu: React.FC = () => {
         )}
       </div>
 
+      {/* Mobile-Only Account Identity Details (shown when profile menu opens on phone) */}
+      <div className="md:hidden px-4 py-3 border-b border-[#DDDAD0] dark:border-[#2B3038] space-y-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-display text-xs font-bold text-[#1F2428] dark:text-[#EAECEE] flex items-center gap-1.5">
+            <User className="w-3.5 h-3.5 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
+            <span>Account Identity</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              setIsEditProfileOpen(true);
+            }}
+            className="px-2.5 py-1 rounded-lg border border-[#DDDAD0] dark:border-[#2B3038] bg-[#F3F2EE] dark:bg-[#141619] hover:bg-[#EAE8E1] dark:hover:bg-[#24282E] text-[11px] font-semibold text-[#1F2428] dark:text-[#EAECEE] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399]"
+          >
+            Edit Profile
+          </button>
+        </div>
+
+        <div>
+          <span className="text-[#555D66] dark:text-[#A3AAB2] block text-[11px]">
+            Display Name
+          </span>
+          <span className="font-semibold text-[#1F2428] dark:text-[#EAECEE] break-words">
+            {user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : displayName}
+          </span>
+        </div>
+
+        <div>
+          <span className="text-[#555D66] dark:text-[#A3AAB2] block text-[11px]">
+            Email Address
+          </span>
+          <span className="font-mono text-[11px] text-[#1F2428] dark:text-[#EAECEE] break-all">
+            {user?.email || 'Account'}
+          </span>
+        </div>
+
+        {user?.timeZone && (
+          <div>
+            <span className="text-[#555D66] dark:text-[#A3AAB2] block text-[11px]">
+              Time Zone
+            </span>
+            <span className="text-[#1F2428] dark:text-[#EAECEE]">{user.timeZone}</span>
+          </div>
+        )}
+
+        {user?.bio && (
+          <div>
+            <span className="text-[#555D66] dark:text-[#A3AAB2] block text-[11px]">
+              Bio
+            </span>
+            <p className="text-[#555D66] dark:text-[#A3AAB2] leading-relaxed">{user.bio}</p>
+          </div>
+        )}
+      </div>
+
       {/* Action Links */}
       <div className="py-1.5" role="none">
         <button
@@ -208,7 +265,7 @@ export const AccountMenu: React.FC = () => {
             setIsOpen(false);
             setIsEditProfileOpen(true);
           }}
-          className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#1F2428] dark:text-[#EAECEE] hover:bg-[#F3F2EE] dark:hover:bg-[#24282E] focus-visible:outline-none focus-visible:bg-[#F3F2EE] dark:focus-visible:bg-[#24282E] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] transition-colors"
+          className="hidden md:flex w-full items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#1F2428] dark:text-[#EAECEE] hover:bg-[#F3F2EE] dark:hover:bg-[#24282E] focus-visible:outline-none focus-visible:bg-[#F3F2EE] dark:focus-visible:bg-[#24282E] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] transition-colors"
         >
           <UserPen className="w-4 h-4 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
           <span>Edit Profile</span>
