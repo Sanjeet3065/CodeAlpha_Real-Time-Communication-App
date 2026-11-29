@@ -34,6 +34,29 @@ function findNewlyConnectedAudioDevice(
   return null;
 }
 
+function findDefaultRouteReverted(
+  list: MediaDeviceOption[],
+  prevDefaultLabel: string,
+  selectedId: string
+): MediaDeviceOption | null {
+  if (selectedId !== 'default' || !prevDefaultLabel) return null;
+  const defaultDev = list.find((d) => d.deviceId === 'default');
+  if (
+    defaultDev &&
+    defaultDev.label &&
+    defaultDev.label !== prevDefaultLabel &&
+    EXTERNAL_AUDIO_REGEX.test(prevDefaultLabel) &&
+    !EXTERNAL_AUDIO_REGEX.test(defaultDev.label)
+  ) {
+    return defaultDev;
+  }
+  return null;
+}
+
+function pickFallbackDevice(list: MediaDeviceOption[]): MediaDeviceOption | undefined {
+  return list.find((d) => d.deviceId === 'default') ?? list[0];
+}
+
 interface UseMediaDevicesOptions {
   initialAudioInputId?: string;
   initialVideoInputId?: string;
@@ -98,6 +121,15 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
           )
         : null;
 
+    const revertedDefaultIn =
+      detectDisconnect && !newPreferredIn && prevInputIdsRef.current
+        ? findDefaultRouteReverted(
+            res.audioInputs,
+            prevDefaultInLabelRef.current,
+            prevSelected.audioinput
+          )
+        : null;
+
     const newPreferredOut =
       detectDisconnect && prevOutputIdsRef.current
         ? findNewlyConnectedAudioDevice(
@@ -107,23 +139,34 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
           )
         : null;
 
+    const revertedDefaultOut =
+      detectDisconnect && !newPreferredOut && prevOutputIdsRef.current
+        ? findDefaultRouteReverted(
+            res.audioOutputs,
+            prevDefaultOutLabelRef.current,
+            prevSelected.audiooutput
+          )
+        : null;
+
     let nextAudioIn = prevSelected.audioinput;
     let audioRemoved = false;
     let removedAudioFallback: string | undefined;
 
     if (newPreferredIn) {
       nextAudioIn = newPreferredIn.deviceId;
+    } else if (revertedDefaultIn) {
+      nextAudioIn = revertedDefaultIn.deviceId;
     } else {
       const audioExists =
         !nextAudioIn || res.audioInputs.some((d) => d.deviceId === nextAudioIn);
       if (!audioExists) {
-        nextAudioIn = res.audioInputs[0]?.deviceId || '';
+        nextAudioIn = pickFallbackDevice(res.audioInputs)?.deviceId || '';
         if (detectDisconnect && prevSelected.audioinput) {
           audioRemoved = true;
           removedAudioFallback = nextAudioIn || undefined;
         }
       } else if (!nextAudioIn && res.audioInputs.length > 0) {
-        nextAudioIn = res.audioInputs[0].deviceId;
+        nextAudioIn = pickFallbackDevice(res.audioInputs)?.deviceId || '';
       }
     }
 
@@ -148,17 +191,19 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
 
     if (newPreferredOut) {
       nextAudioOut = newPreferredOut.deviceId;
+    } else if (revertedDefaultOut) {
+      nextAudioOut = revertedDefaultOut.deviceId;
     } else {
       const outExists =
         !nextAudioOut || res.audioOutputs.some((d) => d.deviceId === nextAudioOut);
       if (!outExists) {
-        nextAudioOut = res.audioOutputs[0]?.deviceId || '';
+        nextAudioOut = pickFallbackDevice(res.audioOutputs)?.deviceId || '';
         if (detectDisconnect && prevSelected.audiooutput) {
           outRemoved = true;
           removedOutFallback = nextAudioOut || undefined;
         }
       } else if (!nextAudioOut && res.audioOutputs.length > 0) {
-        nextAudioOut = res.audioOutputs[0].deviceId;
+        nextAudioOut = pickFallbackDevice(res.audioOutputs)?.deviceId || '';
       }
     }
 
@@ -189,12 +234,24 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
 
     if (newPreferredIn) {
       onRouteChangedRef.current?.('audioinput', newPreferredIn.deviceId, newPreferredIn.label);
+    } else if (revertedDefaultIn) {
+      onRouteChangedRef.current?.(
+        'audioinput',
+        revertedDefaultIn.deviceId,
+        revertedDefaultIn.label
+      );
     } else if (audioRemoved) {
       onRemovedRef.current?.('audioinput', removedAudioFallback);
     }
 
     if (newPreferredOut) {
       onRouteChangedRef.current?.('audiooutput', newPreferredOut.deviceId, newPreferredOut.label);
+    } else if (revertedDefaultOut) {
+      onRouteChangedRef.current?.(
+        'audiooutput',
+        revertedDefaultOut.deviceId,
+        revertedDefaultOut.label
+      );
     } else if (outRemoved) {
       onRemovedRef.current?.('audiooutput', removedOutFallback);
     }
