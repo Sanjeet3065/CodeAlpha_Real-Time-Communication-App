@@ -1,31 +1,10 @@
-import { authStorage, ApiError } from './authApi.ts';
+import { fetchWithAuth, ApiError } from './authApi.ts';
 import type {
   WhiteboardStateDto,
   WhiteboardOperation,
 } from '@/types/whiteboard';
 
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL as string) || '/api/v1';
-
-async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
-  const token = authStorage.getAccessToken();
-  const headers = new Headers(options.headers || {});
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  // Include CSRF headers
-  headers.set('X-Requested-With', 'XMLHttpRequest');
-  headers.set('X-CSRF-Protection', '1');
-
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
-
-  return res;
-}
 
 async function parseResponse<T>(res: Response): Promise<T> {
   let data: {

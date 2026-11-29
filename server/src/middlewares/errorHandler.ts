@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
 import { logger } from '../utils/logger.js';
 import { env } from '../config/env.js';
 import { sanitizeLoggedUrl } from '../utils/urlSanitizer.js';
@@ -13,7 +14,20 @@ export function errorHandler(
   let statusCode = err.statusCode || err.status || 500;
   let code = err.code || 'INTERNAL_SERVER_ERROR';
   let message = err.message || 'An unexpected internal server error occurred.';
-  const errors = err.errors;
+  let errors = err.errors;
+
+  // Handle Zod validation errors thrown directly from controllers
+  if (err instanceof ZodError || err?.name === 'ZodError') {
+    statusCode = 400;
+    code = 'VALIDATION_ERROR';
+    message = 'Request validation failed.';
+    if (Array.isArray(err.issues)) {
+      errors = err.issues.map((issue: { path?: unknown[]; message?: string }) => ({
+        field: Array.isArray(issue.path) ? issue.path.join('.') : '',
+        message: issue.message || 'Invalid value',
+      }));
+    }
+  }
 
   // Handle Multer upload errors
   if (err.name === 'MulterError') {
@@ -73,11 +87,17 @@ export function errorHandler(
     },
   });
 
+  // Mask unexpected internal 5xx errors in production so internal details never leak
+  const publicMessage =
+    statusCode >= 500 && env.NODE_ENV === 'production'
+      ? 'An unexpected internal server error occurred.'
+      : message;
+
   // Safe client response (never leak stack trace)
   res.status(statusCode).json({
     status: statusCode,
     code,
-    message,
+    message: publicMessage,
     ...(errors && errors.length > 0 ? { errors } : {}),
     ...(req.id ? { requestId: req.id } : {}),
     timestamp: new Date().toISOString(),

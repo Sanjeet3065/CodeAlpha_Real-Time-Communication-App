@@ -19,6 +19,7 @@ import {
   type DistributedRevocationPayload,
   type LiveKitRevocationCoordinator,
 } from './livekitRevocationCoordinator.js';
+import { verifyHttpOriginHeaders } from '../middlewares/originAuth.js';
 import { logger } from '../utils/logger.js';
 
 export const LIVEKIT_SIGNAL_GATEWAY_PATH = '/livekit-signal';
@@ -1187,6 +1188,36 @@ export class LiveKitSignalGateway {
       if (this.isClosing) {
         writeSocketHttpError(clientSocket, 503, 'Signaling gateway shutting down.');
         return;
+      }
+
+      const originCheck = verifyHttpOriginHeaders(normalizedPath, req.headers, {
+        remoteIp: req.socket?.remoteAddress,
+        method: req.method,
+      });
+      if (!originCheck.allowed) {
+        writeSocketHttpError(
+          clientSocket,
+          originCheck.statusCode || 403,
+          originCheck.message || 'Origin authentication failed.'
+        );
+        return;
+      }
+
+      const wsOrigin = req.headers.origin?.trim();
+      if (wsOrigin && env.NODE_ENV === 'production') {
+        let normalizedWsOrigin = '';
+        let normalizedAllowed = '';
+        try {
+          normalizedWsOrigin = new URL(wsOrigin).origin;
+          normalizedAllowed = new URL(env.CLIENT_ORIGIN).origin;
+        } catch {
+          normalizedWsOrigin = wsOrigin;
+          normalizedAllowed = env.CLIENT_ORIGIN;
+        }
+        if (normalizedWsOrigin !== normalizedAllowed) {
+          writeSocketHttpError(clientSocket, 403, 'Unauthorized WebSocket Origin.');
+          return;
+        }
       }
 
       if (!this.coordinator.isHealthy()) {

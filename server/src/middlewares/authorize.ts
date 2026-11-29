@@ -30,12 +30,7 @@ export async function requireAdmin(
       throw new UnauthorizedError('Authentication required for administrative operations.');
     }
 
-    // Fast path: checked from validated token payload
-    if (req.user.role === 'admin') {
-      return next();
-    }
-
-    // Authoritative fallback: verify in database
+    // Always verify authoritative admin role in DB so demotions take effect immediately
     const user = await User.findById(req.user.sub).select('role').lean();
     if (!user || user.role !== 'admin') {
       throw new ForbiddenError(

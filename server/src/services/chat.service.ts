@@ -107,8 +107,12 @@ export class ChatService {
       );
     }
 
-    // Idempotency check: if client provided a clientMessageId, check if already recorded
-    const clientMessageId = input.clientMessageId?.trim() || null;
+    // Idempotency check: bind clientMessageId length so oversized IDs cannot bloat DB
+    const rawClientMessageId = input.clientMessageId?.trim() || null;
+    if (rawClientMessageId && rawClientMessageId.length > 128) {
+      throw new BadRequestError('clientMessageId exceeds maximum length.', 'INVALID_MESSAGE_ID');
+    }
+    const clientMessageId = rawClientMessageId;
     if (clientMessageId) {
       const existing = await ChatMessage.findOne({
         meetingId: meeting._id,
@@ -302,8 +306,8 @@ export class ChatService {
     }
 
     const clientReactionId = (input.clientReactionId || '').trim();
-    if (!clientReactionId) {
-      throw new BadRequestError('clientReactionId is required.', 'INVALID_REACTION_ID');
+    if (!clientReactionId || clientReactionId.length > 128) {
+      throw new BadRequestError('Invalid clientReactionId.', 'INVALID_REACTION_ID');
     }
 
     const meeting = await meetingService.findMeetingAndEnforceExpiration(rawCode);

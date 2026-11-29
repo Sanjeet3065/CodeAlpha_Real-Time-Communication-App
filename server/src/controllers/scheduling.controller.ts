@@ -121,9 +121,10 @@ export async function deleteMeetingHistoryBatchHandler(req: Request, res: Respon
 }
 
 export async function getMeetingInvitationHandler(req: Request, res: Response): Promise<void> {
+  const userId = req.user!.sub;
   const { meetingCode } = req.params;
 
-  const result = await schedulingService.generateInvitation(meetingCode);
+  const result = await schedulingService.generateInvitation(meetingCode, userId);
 
   sendSchedulingSuccess(req, res, 200, result);
 }

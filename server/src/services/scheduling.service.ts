@@ -330,6 +330,9 @@ export class SchedulingService {
     }
 
     const isCode = meetingCodeRegex.test(meetingIdOrCode.trim().toLowerCase());
+    if (!isCode && !Types.ObjectId.isValid(meetingIdOrCode)) {
+      throw new BadRequestError('Invalid meeting identifier.', 'INVALID_IDENTIFIER');
+    }
     const query = isCode
       ? { meetingCode: normalizeMeetingCode(meetingIdOrCode) }
       : { _id: new Types.ObjectId(meetingIdOrCode) };
@@ -1311,7 +1314,10 @@ export class SchedulingService {
   /**
    * Feature F — Generate Meeting Invitation Text
    */
-  async generateInvitation(meetingIdOrCode: string): Promise<{
+  async generateInvitation(
+    meetingIdOrCode: string,
+    userId?: string
+  ): Promise<{
     meetingCode: string;
     title: string;
     joinUrl: string;
@@ -1319,6 +1325,9 @@ export class SchedulingService {
     invitationText: string;
   }> {
     const isCode = meetingCodeRegex.test(meetingIdOrCode.trim().toLowerCase());
+    if (!isCode && !Types.ObjectId.isValid(meetingIdOrCode)) {
+      throw new BadRequestError('Invalid meeting identifier.', 'INVALID_IDENTIFIER');
+    }
     const query = isCode
       ? { meetingCode: normalizeMeetingCode(meetingIdOrCode) }
       : { _id: new Types.ObjectId(meetingIdOrCode) };
@@ -1326,6 +1335,40 @@ export class SchedulingService {
     const meeting = await Meeting.findOne(query).populate('hostId', 'firstName lastName');
     if (!meeting) {
       throw new NotFoundError('Meeting not found.', 'MEETING_NOT_FOUND');
+    }
+
+    if (userId) {
+      if (!Types.ObjectId.isValid(userId)) {
+        throw new BadRequestError('Invalid user identifier.', 'INVALID_IDENTIFIER');
+      }
+      const caller = await User.findById(userId).select('_id email').lean();
+      if (!caller) {
+        throw new NotFoundError('User not found.', 'USER_NOT_FOUND');
+      }
+      const hostObjId = (meeting.hostId as any)?._id ?? meeting.hostId;
+      const isHost = hostObjId?.equals
+        ? hostObjId.equals(caller._id)
+        : String(hostObjId) === String(caller._id);
+      const isInvitee =
+        meeting.invitees?.some(
+          (inv) =>
+            (inv.userId && inv.userId.equals(caller._id)) ||
+            inv.email.toLowerCase() === caller.email.toLowerCase()
+        ) ?? false;
+
+      if (!isHost && !isInvitee) {
+        const participant = await MeetingParticipant.findOne({
+          meetingId: meeting._id,
+          userId: caller._id,
+          admissionStatus: 'ADMITTED',
+        }).lean();
+        if (!participant) {
+          throw new ForbiddenError(
+            'You do not have permission to access this meeting invitation.',
+            'FORBIDDEN'
+          );
+        }
+      }
     }
 
     const hostDoc = meeting.hostId as any;

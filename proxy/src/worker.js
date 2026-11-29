@@ -45,13 +45,12 @@ export function routeRequest(pathname, env) {
   const backendOrigin = (env?.BACKEND_ORIGIN || 'https://connectly-backend.koyeb.app').replace(/\/+$/, '');
   const frontendOrigin = (env?.FRONTEND_ORIGIN || 'https://connectly-frontend.pages.dev').replace(/\/+$/, '');
 
-  if (
-    pathname.startsWith('/api/') ||
-    pathname === '/api' ||
-    pathname.startsWith('/socket.io') ||
-    pathname.startsWith('/livekit-signal')
-  ) {
-    const isWebSocketCapable = pathname.startsWith('/socket.io') || pathname.startsWith('/livekit-signal');
+  const isApi = pathname === '/api' || pathname.startsWith('/api/');
+  const isSocketIo = pathname === '/socket.io' || pathname.startsWith('/socket.io/');
+  const isLiveKitSignal = pathname === '/livekit-signal' || pathname.startsWith('/livekit-signal/');
+
+  if (isApi || isSocketIo || isLiveKitSignal) {
+    const isWebSocketCapable = isSocketIo || isLiveKitSignal;
     return { targetOrigin: backendOrigin, isBackend: true, isWebSocketCapable };
   }
 
@@ -117,28 +116,61 @@ export function isValidProxySecret(secret) {
  * @param {{ PROXY_SECRET?: string }} [env]
  * @returns {Headers}
  */
-export function prepareForwardedHeaders(originalHeaders, targetHostname, env = {}) {
+export function prepareForwardedHeaders(originalHeaders, targetHostname, env = {}, options = {}) {
   const headers = new Headers(originalHeaders);
+  const isBackend = options?.isBackend !== false;
+  const allowWebSocketUpgrade =
+    typeof options?.isWebSocketUpgrade === 'boolean'
+      ? options.isWebSocketUpgrade
+      : originalHeaders.get('upgrade')?.toLowerCase() === 'websocket';
 
   // CRITICAL: Strip the client's Host header so Koyeb and Pages receive their expected vhost
   headers.delete('host');
 
-  // F-06S-03: Unconditionally delete all incoming client-controlled internal trust headers
-  headers.delete('x-proxy-secret');
-  headers.delete('x-verified-client-ip');
-  headers.delete('x-forwarded-for');
-  headers.delete('x-real-ip');
-
-  // Strip hop-by-hop headers that should not be forwarded except for WebSocket upgrades
-  const isWebSocket = originalHeaders.get('upgrade')?.toLowerCase() === 'websocket';
-  if (!isWebSocket) {
-    const connection = originalHeaders.get('connection')?.toLowerCase();
-    if (connection && connection !== 'keep-alive') {
-      headers.delete('connection');
-    }
+  // F-06S-03: Unconditionally delete all incoming client-controlled internal & spoofable forwarding headers
+  for (const h of [
+    'x-proxy-secret',
+    'x-verified-client-ip',
+    'x-forwarded-for',
+    'x-real-ip',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    'x-forwarded-port',
+    'forwarded',
+    'true-client-ip',
+    'x-original-url',
+    'x-rewrite-url',
+  ]) {
+    headers.delete(h);
   }
 
-  // Attach server-to-server origin authentication secret if configured
+  // Strip hop-by-hop headers (RFC 9110 §7.6.1) unless forwarding a validated WebSocket upgrade
+  const connectionHeader = originalHeaders.get('connection');
+  if (connectionHeader) {
+    for (const token of connectionHeader.split(',')) {
+      const name = token.trim().toLowerCase();
+      if (name && name !== 'upgrade' && name !== 'keep-alive') {
+        headers.delete(name);
+      }
+    }
+  }
+  for (const hop of ['keep-alive', 'transfer-encoding', 'te', 'trailer', 'proxy-connection']) {
+    headers.delete(hop);
+  }
+
+  if (!allowWebSocketUpgrade) {
+    headers.delete('upgrade');
+    headers.delete('connection');
+  }
+
+  if (!isBackend) {
+    // Never forward credentials or backend trust secrets to static frontend origin
+    headers.delete('authorization');
+    headers.delete('cookie');
+    return headers;
+  }
+
+  // Attach server-to-server origin authentication secret strictly for backend routes
   if (env?.PROXY_SECRET) {
     headers.set('x-proxy-secret', env.PROXY_SECRET);
   }
@@ -154,6 +186,14 @@ export function prepareForwardedHeaders(originalHeaders, targetHostname, env = {
   return headers;
 }
 
+function attachEdgeSecurityHeaders(headers) {
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=()');
+  return headers;
+}
+
 /**
  * Core proxy dispatch handler.
  *
@@ -164,6 +204,34 @@ export function prepareForwardedHeaders(originalHeaders, targetHostname, env = {
  */
 export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
   const url = new URL(request.url);
+
+  // Guard against SSRF / protocol-relative / backslash path smuggling (//evil.com, /\evil.com)
+  const rawAfterScheme = request.url.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*/, '');
+  const rawPath = rawAfterScheme.split(/[?#]/)[0] || '/';
+  if (
+    url.pathname.startsWith('//') ||
+    rawPath.startsWith('//') ||
+    rawPath.includes('\\') ||
+    /%5c/i.test(rawPath)
+  ) {
+    return new Response(
+      JSON.stringify({
+        status: 400,
+        code: 'INVALID_REQUEST_PATH',
+        message: 'Malformed request path rejected.',
+        timestamp: new Date().toISOString(),
+      }),
+      {
+        status: 400,
+        headers: attachEdgeSecurityHeaders(
+          new Headers({
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          })
+        ),
+      }
+    );
+  }
 
   // Validate upstream origins
   const backendOrigin = env?.BACKEND_ORIGIN || 'https://connectly-backend.koyeb.app';
@@ -180,15 +248,44 @@ export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
       }),
       {
         status: 500,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store',
-        },
+        headers: attachEdgeSecurityHeaders(
+          new Headers({
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          })
+        ),
       }
     );
   }
 
   const { targetOrigin, isBackend, isWebSocketCapable } = routeRequest(url.pathname, env);
+  const isWebSocketUpgrade =
+    isWebSocketCapable && request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+
+  // Block cross-site WebSocket hijacking (CSWSH) when browser supplies an external Origin
+  if (isWebSocketUpgrade) {
+    const wsOrigin = request.headers.get('origin')?.trim();
+    if (wsOrigin && wsOrigin !== url.origin) {
+      return new Response(
+        JSON.stringify({
+          status: 403,
+          code: 'FORBIDDEN_WEBSOCKET_ORIGIN',
+          message: 'Cross-origin WebSocket upgrades are not permitted.',
+          path: url.pathname,
+          timestamp: new Date().toISOString(),
+        }),
+        {
+          status: 403,
+          headers: attachEdgeSecurityHeaders(
+            new Headers({
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            })
+          ),
+        }
+      );
+    }
+  }
 
   if (isBackend) {
     // F-06S-04: Worker must fail closed without valid 64-hex PROXY_SECRET on backend routes
@@ -203,10 +300,12 @@ export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
         }),
         {
           status: 500,
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-          },
+          headers: attachEdgeSecurityHeaders(
+            new Headers({
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            })
+          ),
         }
       );
     }
@@ -224,23 +323,49 @@ export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
         }),
         {
           status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-          },
+          headers: attachEdgeSecurityHeaders(
+            new Headers({
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            })
+          ),
         }
       );
     }
   }
 
-  // Construct upstream target URL preserving full pathname and query parameters
-  const targetUrl = new URL(url.pathname + url.search, targetOrigin);
+  // Construct upstream target URL strictly anchored to targetOrigin (never allowing path-based origin override)
+  const expectedOriginUrl = new URL(targetOrigin);
+  const targetUrl = new URL(expectedOriginUrl.origin);
+  targetUrl.pathname = url.pathname;
+  targetUrl.search = url.search;
+  if (targetUrl.origin !== expectedOriginUrl.origin) {
+    return new Response(
+      JSON.stringify({
+        status: 400,
+        code: 'INVALID_TARGET_ORIGIN',
+        message: 'Target origin validation failed.',
+        timestamp: new Date().toISOString(),
+      }),
+      {
+        status: 400,
+        headers: attachEdgeSecurityHeaders(
+          new Headers({
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          })
+        ),
+      }
+    );
+  }
 
   // Prepare sanitized forwarded headers
-  const headers = prepareForwardedHeaders(request.headers, targetUrl.hostname, env);
+  const headers = prepareForwardedHeaders(request.headers, targetUrl.hostname, env, {
+    isBackend,
+    isWebSocketUpgrade,
+  });
 
   // Configure fetch options
-  const isWebSocketUpgrade = isWebSocketCapable && request.headers.get('upgrade')?.toLowerCase() === 'websocket';
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
 
   const fetchOptions = {
@@ -265,7 +390,14 @@ export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
     }
 
     // For backend API and signaling routes, ensure dynamic content is never cached by edge or browser
-    const responseHeaders = new Headers(upstreamResponse.headers);
+    const responseHeaders = attachEdgeSecurityHeaders(new Headers(upstreamResponse.headers));
+    const locationHeader = responseHeaders.get('location');
+    if (locationHeader && locationHeader.startsWith(expectedOriginUrl.origin)) {
+      responseHeaders.set(
+        'location',
+        `${url.origin}${locationHeader.slice(expectedOriginUrl.origin.length)}`
+      );
+    }
     if (isBackend) {
       responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       responseHeaders.set('Pragma', 'no-cache');
@@ -289,10 +421,12 @@ export async function handleProxyRequest(request, env = {}, fetchFn = fetch) {
       }),
       {
         status: 502,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store',
-        },
+        headers: attachEdgeSecurityHeaders(
+          new Headers({
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          })
+        ),
       }
     );
   }

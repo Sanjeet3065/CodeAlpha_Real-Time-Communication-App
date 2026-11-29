@@ -39,7 +39,7 @@ export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
             {message}
           </p>
 
-          {error && process.env.NODE_ENV !== 'production' && (
+          {error && import.meta.env?.DEV && (
             <div className="text-left bg-[#111316] text-[#A3AAB2] p-3 rounded-lg text-xs font-mono mb-6 overflow-auto max-h-40 border border-white/10">
               <p className="text-[#D46A6A] font-semibold mb-1">{error.name}: {error.message}</p>
               {error.stack && <pre className="whitespace-pre-wrap">{error.stack}</pre>}

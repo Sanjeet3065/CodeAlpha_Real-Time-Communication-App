@@ -150,6 +150,47 @@ export const fileApi = {
       };
 
       const method = (initRes.method || 'POST').toUpperCase();
+      if (method !== 'POST' && method !== 'PUT') {
+        reject(
+          new ApiError({
+            status: 400,
+            code: 'INVALID_UPLOAD_METHOD',
+            message: 'Unsupported upload HTTP method.',
+            timestamp: new Date().toISOString(),
+          })
+        );
+        return;
+      }
+
+      let isSafeUploadUrl = false;
+      try {
+        const baseOrigin =
+          typeof window !== 'undefined' && window.location?.origin
+            ? window.location.origin
+            : undefined;
+        const parsedUploadUrl = baseOrigin
+          ? new URL(initRes.uploadUrl, baseOrigin)
+          : new URL(initRes.uploadUrl);
+        const requireHttps =
+          typeof window !== 'undefined' && window.location?.protocol === 'https:';
+        isSafeUploadUrl = requireHttps
+          ? parsedUploadUrl.protocol === 'https:'
+          : parsedUploadUrl.protocol === 'https:' || parsedUploadUrl.protocol === 'http:';
+      } catch {
+        isSafeUploadUrl = false;
+      }
+      if (!isSafeUploadUrl) {
+        reject(
+          new ApiError({
+            status: 400,
+            code: 'INVALID_UPLOAD_URL',
+            message: 'Blocked unsafe storage upload URL.',
+            timestamp: new Date().toISOString(),
+          })
+        );
+        return;
+      }
+
       xhr.open(method, initRes.uploadUrl, true);
 
       const formData = new FormData();

@@ -242,8 +242,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               >
                 {(() => {
                   const match = WHITEBOARD_FILE_TOKEN_REGEX.exec(msg.content);
-                  if (!match) return msg.content;
+                  if (!match || !isHost) return msg.content;
                   const [, wbFileId, wbFilename] = match;
+                  if (!/^[a-fA-F0-9]{24}$/.test(wbFileId)) return msg.content;
                   const bodyText = msg.content.replace(WHITEBOARD_FILE_TOKEN_REGEX, '').trim();
                   return (
                     <div className="space-y-2">

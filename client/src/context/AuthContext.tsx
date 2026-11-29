@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import type { User, LoginData, RegisterData, GoogleAuthData } from '@/types/auth';
 import { ApiError, authApi, authStorage, isAccessTokenFresh } from '@/services/authApi';
+import { resetMeetingSocket } from '@/services/meetingSocket';
 
 export interface AuthContextType {
   user: User | null;
@@ -145,13 +146,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = async (): Promise<void> => {
+    const activeUserId = user?.id;
     try {
       await authApi.logout();
     } finally {
-      // Remove any legacy unscoped preference cache key to prevent cross-account bleed
+      resetMeetingSocket();
+      // Remove legacy and user-scoped preference cache keys to prevent cross-account bleed
       try {
         if (typeof window !== 'undefined' && window.localStorage) {
           localStorage.removeItem('cly_meeting_preferences');
+          if (activeUserId) {
+            localStorage.removeItem(`cly_meeting_preferences_${activeUserId}`);
+          }
         }
       } catch {
         // Ignore storage errors

@@ -25,6 +25,19 @@ export interface ParticipantVideoTileProps {
   compact?: boolean;
 }
 
+function getSafeAvatarSrc(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
   participantKey,
   displayName,
@@ -86,6 +99,8 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
       </span>
     ) : null;
 
+  const safeAvatarUrl = getSafeAvatarSrc(avatarUrl);
+
   return (
     <article
       data-participant-tile={participantKey}
@@ -117,9 +132,9 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center bg-[#181B20] px-3 text-center">
-          {avatarUrl ? (
+          {safeAvatarUrl ? (
             <img
-              src={avatarUrl}
+              src={safeAvatarUrl}
               alt=""
               className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 transition-colors ${
                 isSpeaking ? 'border-[#5FA399]' : 'border-white/15'

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import { hashPassword, verifyPassword } from './password.js';
 import {
   generateAccessToken,
@@ -7,6 +8,7 @@ import {
   generateRefreshToken,
   hashToken,
 } from './tokens.js';
+import { verifyHttpOriginHeaders } from '../middlewares/originAuth.js';
 import {
   getRefreshCookieOptions,
   setRefreshCookie,
@@ -186,5 +188,36 @@ describe('Input Validation Schemas', () => {
       password: '',
     });
     assert.strictEqual(emptyPassword.success, false);
+  });
+
+  it('rejects unsigned alg=none or mismatched-algorithm JWTs', () => {
+    const unsigned = jwt.sign(
+      { sub: '6650a12f84b3e8a1d044a101', email: 'a@b.com', firstName: 'A', lastName: 'B' },
+      '',
+      { algorithm: 'none' }
+    );
+    assert.throws(() => verifyAccessToken(unsigned));
+  });
+
+  it('enforces constant-time X-Proxy-Secret verification for Socket.IO and LiveKit upgrades', () => {
+    const validSecret = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    const missing = verifyHttpOriginHeaders('/socket.io/', {}, { proxySecretOverride: validSecret });
+    assert.strictEqual(missing.allowed, false);
+    assert.strictEqual(missing.statusCode, 403);
+
+    const wrong = verifyHttpOriginHeaders(
+      '/livekit-signal/rtc',
+      { 'x-proxy-secret': 'wrong' },
+      { proxySecretOverride: validSecret }
+    );
+    assert.strictEqual(wrong.allowed, false);
+
+    const ok = verifyHttpOriginHeaders(
+      '/socket.io/',
+      { 'x-proxy-secret': validSecret, 'x-verified-client-ip': '203.0.113.5' },
+      { proxySecretOverride: validSecret }
+    );
+    assert.strictEqual(ok.allowed, true);
+    assert.strictEqual(ok.verifiedClientIp, '203.0.113.5');
   });
 });

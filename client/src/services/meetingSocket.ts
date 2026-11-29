@@ -34,9 +34,10 @@ export interface SocketReactionAck {
 }
 
 export function createMeetingSocket(): Socket {
-  const token = authStorage.getAccessToken();
   return io(SOCKET_URL, {
-    auth: { token },
+    auth: (cb) => {
+      cb({ token: authStorage.getAccessToken() });
+    },
     withCredentials: true,
     transports: ['websocket', 'polling'],
     reconnection: true,
@@ -205,9 +206,21 @@ export function getMeetingSocket(): Socket {
   return sharedSocket;
 }
 
+export function resetMeetingSocket(): void {
+  if (sharedSocket) {
+    try {
+      sharedSocket.disconnect();
+    } catch {
+      // ignore disconnect errors during logout cleanup
+    }
+    sharedSocket = null;
+  }
+}
+
 export const meetingSocket = {
   getSocket: getMeetingSocket,
   create: createMeetingSocket,
+  reset: resetMeetingSocket,
 };
 
 

@@ -138,6 +138,11 @@ export function createInitialLiveKitMediaSnapshot(
 function isAllowedWsUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
+    const requireSecure =
+      typeof window !== 'undefined' && window.location?.protocol === 'https:';
+    if (requireSecure) {
+      return parsed.protocol === 'wss:';
+    }
     return parsed.protocol === 'ws:' || parsed.protocol === 'wss:';
   } catch {
     return false;

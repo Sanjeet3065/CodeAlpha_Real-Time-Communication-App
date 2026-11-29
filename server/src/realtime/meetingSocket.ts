@@ -1,8 +1,13 @@
 import type { Server as HttpServer } from 'node:http';
+import { Types } from 'mongoose';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import { env } from '../config/env.js';
 import { verifyAccessToken, type AccessTokenPayload } from '../utils/tokens.js';
 import { normalizeMeetingCode } from '../utils/meetingCode.js';
+import { AppError } from '../utils/errors.js';
+import { verifyHttpOriginHeaders } from '../middlewares/originAuth.js';
+import { sendChatMessageSchema, sendReactionSchema } from '../schemas/chat.schema.js';
+import { cursorUpdateSchema } from '../schemas/whiteboard.schema.js';
 import { Meeting } from '../models/Meeting.model.js';
 import { MeetingParticipant } from '../models/MeetingParticipant.model.js';
 import { logger } from '../utils/logger.js';
@@ -152,9 +157,33 @@ export class MeetingRealtimeHub {
         credentials: true,
         methods: ['GET', 'POST'],
       },
+      maxHttpBufferSize: 100 * 1024,
       transports: ['websocket', 'polling'],
       pingInterval: 25_000,
       pingTimeout: 20_000,
+    });
+
+    // Enforce X-Proxy-Secret origin authentication on Socket.IO HTTP polling & upgrades
+    io.engine.use((req: any, res: any, next: (err?: unknown) => void) => {
+      const originCheck = verifyHttpOriginHeaders(req?.url || '/socket.io', req?.headers || {}, {
+        remoteIp: req?.socket?.remoteAddress,
+        method: req?.method,
+      });
+      if (!originCheck.allowed) {
+        res.writeHead(originCheck.statusCode || 403, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            status: originCheck.statusCode || 403,
+            code: originCheck.code || 'ORIGIN_AUTHENTICATION_FAILED',
+            message: originCheck.message || 'Origin authentication failed.',
+          })
+        );
+        return;
+      }
+      if (originCheck.verifiedClientIp && req) {
+        req.verifiedClientIp = originCheck.verifiedClientIp;
+      }
+      next();
     });
 
     // Cluster-wide local state sync listeners (invoked via io.serverSideEmit across shared adapter)
@@ -484,8 +513,8 @@ export class MeetingRealtimeHub {
 
       socket.on('meeting:unsubscribe', async (payload: { meetingId?: unknown }) => {
         if (!checkRateLimit()) return;
-        const meetingId = typeof payload?.meetingId === 'string' ? payload.meetingId : '';
-        if (!meetingId) return;
+        const meetingId = typeof payload?.meetingId === 'string' ? payload.meetingId.trim() : '';
+        if (!meetingId || !Types.ObjectId.isValid(meetingId)) return;
         await this.detachSocketFromMeeting(socket, meetingId);
       });
 
@@ -506,22 +535,24 @@ export class MeetingRealtimeHub {
             return;
           }
           const rawCode = typeof payload?.meetingCode === 'string' ? payload.meetingCode : '';
-          const content = typeof payload?.content === 'string' ? payload.content : '';
-          const clientMessageId =
-            typeof payload?.clientMessageId === 'string' ? payload.clientMessageId : undefined;
+          const parsed = sendChatMessageSchema.safeParse({
+            content: payload?.content,
+            clientMessageId: payload?.clientMessageId,
+          });
+          if (!parsed.success) {
+            ack?.({ ok: false, code: 'VALIDATION_ERROR', error: 'Invalid chat message payload.' });
+            return;
+          }
 
           try {
             const chatSvc = await getChatService();
-            const msg = await chatSvc.sendMessage(rawCode, userData.userId, {
-              content,
-              clientMessageId,
-            });
+            const msg = await chatSvc.sendMessage(rawCode, userData.userId, parsed.data);
             ack?.({ ok: true, message: msg });
           } catch (err: any) {
             ack?.({
               ok: false,
               code: err?.code || 'CHAT_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to send message.',
+              error: err instanceof AppError ? err.message : 'Failed to send message.',
             });
           }
         }
@@ -544,22 +575,24 @@ export class MeetingRealtimeHub {
             return;
           }
           const rawCode = typeof payload?.meetingCode === 'string' ? payload.meetingCode : '';
-          const emoji = typeof payload?.emoji === 'string' ? payload.emoji : '';
-          const clientReactionId =
-            typeof payload?.clientReactionId === 'string' ? payload.clientReactionId : undefined;
+          const parsed = sendReactionSchema.safeParse({
+            emoji: payload?.emoji,
+            clientReactionId: payload?.clientReactionId,
+          });
+          if (!parsed.success) {
+            ack?.({ ok: false, code: 'VALIDATION_ERROR', error: 'Invalid reaction payload.' });
+            return;
+          }
 
           try {
             const chatSvc = await getChatService();
-            const rx = await chatSvc.sendReaction(rawCode, userData.userId, {
-              emoji,
-              clientReactionId,
-            });
+            const rx = await chatSvc.sendReaction(rawCode, userData.userId, parsed.data);
             ack?.({ ok: true, reaction: rx });
           } catch (err: any) {
             ack?.({
               ok: false,
               code: err?.code || 'REACTION_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to send reaction.',
+              error: err instanceof AppError ? err.message : 'Failed to send reaction.',
             });
           }
         }
@@ -592,7 +625,7 @@ export class MeetingRealtimeHub {
             ack?.({
               ok: false,
               code: err?.code || 'WHITEBOARD_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to apply whiteboard operations.',
+              error: err instanceof AppError ? err.message : 'Failed to apply whiteboard operations.',
             });
           }
         }
@@ -606,10 +639,16 @@ export class MeetingRealtimeHub {
           const userData = socket.data as SocketUserData | undefined;
           if (!userData?.userId) return;
           const rawCode = typeof payload?.meetingCode === 'string' ? payload.meetingCode : '';
-          const x = typeof payload?.x === 'number' && Number.isFinite(payload.x) ? payload.x : 0;
-          const y = typeof payload?.y === 'number' && Number.isFinite(payload.y) ? payload.y : 0;
-          const tool = typeof payload?.tool === 'string' ? payload.tool.slice(0, 32) : 'pen';
-          const color = typeof payload?.color === 'string' ? payload.color.slice(0, 32) : '#168B83';
+          const parsedCursor = cursorUpdateSchema.safeParse({
+            x: payload?.x,
+            y: payload?.y,
+            tool: payload?.tool,
+          });
+          if (!parsedCursor.success) return;
+          const { x, y } = parsedCursor.data;
+          const tool = parsedCursor.data.tool || 'pen';
+          const rawColor = typeof payload?.color === 'string' ? payload.color.trim() : '';
+          const color = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#168B83';
 
           try {
             const normalized = normalizeMeetingCode(rawCode);
@@ -689,7 +728,7 @@ export class MeetingRealtimeHub {
             ack?.({
               ok: false,
               code: err?.code || 'WHITEBOARD_UNDO_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to undo whiteboard operation.',
+              error: err instanceof AppError ? err.message : 'Failed to undo whiteboard operation.',
             });
           }
         }
@@ -721,7 +760,7 @@ export class MeetingRealtimeHub {
             ack?.({
               ok: false,
               code: err?.code || 'WHITEBOARD_REDO_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to redo whiteboard operation.',
+              error: err instanceof AppError ? err.message : 'Failed to redo whiteboard operation.',
             });
           }
         }
@@ -753,7 +792,7 @@ export class MeetingRealtimeHub {
             ack?.({
               ok: false,
               code: err?.code || 'WHITEBOARD_CLEAR_ERROR',
-              error: err instanceof Error ? err.message : 'Failed to clear whiteboard.',
+              error: err instanceof AppError ? err.message : 'Failed to clear whiteboard.',
             });
           }
         }
@@ -827,7 +866,7 @@ export class MeetingRealtimeHub {
               ok: false,
               code: 'WHITEBOARD_PRESENTATION_ERROR',
               error:
-                err instanceof Error
+                err instanceof AppError
                   ? err.message
                   : 'Failed to update whiteboard presentation state.',
             });

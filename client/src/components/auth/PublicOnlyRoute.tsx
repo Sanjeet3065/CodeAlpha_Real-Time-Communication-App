@@ -32,7 +32,7 @@ export const PublicOnlyRoute: React.FC<PublicOnlyRouteProps> = ({ children }) =>
   if (isAuthenticated) {
     const rawRedirect = searchParams.get('redirect');
     const destination = rawRedirect
-      ? sanitizeNavigationPath(decodeURIComponent(rawRedirect), '/dashboard')
+      ? sanitizeNavigationPath(rawRedirect, '/dashboard')
       : '/dashboard';
     return <Navigate to={destination} replace />;
   }

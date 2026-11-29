@@ -899,8 +899,20 @@ export class FileService {
     }
 
     const userObjId = new Types.ObjectId(userId);
+    const memberships = await MeetingParticipant.find({
+      userId: userObjId,
+      admissionStatus: 'ADMITTED',
+    })
+      .select('meetingId')
+      .lean();
+    const admittedMeetingIds = memberships.map((m) => m.meetingId);
+
     const updated = await SharedFile.findOneAndUpdate(
-      { _id: new Types.ObjectId(fileId), isDeleted: false },
+      {
+        _id: new Types.ObjectId(fileId),
+        isDeleted: false,
+        $or: [{ savedByUserIds: userObjId }, { meetingId: { $in: admittedMeetingIds } }],
+      },
       {
         $pull: { savedByUserIds: userObjId },
         $addToSet: { removedFromDownloadsByUserIds: userObjId },

@@ -177,7 +177,7 @@ export const AuthGatewayPage: React.FC<AuthGatewayPageProps> = ({ initialMode = 
   const getDestination = () => {
     const rawRedirect = searchParams.get('redirect');
     return rawRedirect
-      ? sanitizeNavigationPath(decodeURIComponent(rawRedirect), '/dashboard')
+      ? sanitizeNavigationPath(rawRedirect, '/dashboard')
       : '/dashboard';
   };
 
@@ -185,7 +185,7 @@ export const AuthGatewayPage: React.FC<AuthGatewayPageProps> = ({ initialMode = 
     if (!isLoading && isAuthenticated) {
       const rawRedirect = searchParams.get('redirect');
       const dest = rawRedirect
-        ? sanitizeNavigationPath(decodeURIComponent(rawRedirect), '/dashboard')
+        ? sanitizeNavigationPath(rawRedirect, '/dashboard')
         : '/dashboard';
       navigate(dest, { replace: true });
     }

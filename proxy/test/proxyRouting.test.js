@@ -517,4 +517,100 @@ describe('Cloudflare Worker Reverse Proxy Routing & Header Suite', () => {
       assert.strictEqual(text, '<html>SPA</html>');
     });
   });
+
+  describe('7. Security Hardening: SSRF, Secret Isolation, CSWSH & Hop-by-Hop Stripping', () => {
+    const hardenedEnv = {
+      BACKEND_ORIGIN: 'https://connectly-backend.koyeb.app',
+      FRONTEND_ORIGIN: 'https://connectly-frontend.pages.dev',
+      PROXY_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    };
+
+    it('blocks protocol-relative double-slash SSRF paths before upstream fetch', async () => {
+      let called = false;
+      const mockFetch = async () => {
+        called = true;
+        return new Response('should-not-execute');
+      };
+      const request = new Request('https://connectly-proxy.workers.dev//attacker.example/leak', {
+        headers: { 'cf-connecting-ip': '203.0.113.10' },
+      });
+      const response = await handleProxyRequest(request, hardenedEnv, mockFetch);
+      assert.strictEqual(response.status, 400);
+      assert.strictEqual(called, false, 'Upstream fetch must never execute for SSRF paths');
+    });
+
+    it('blocks backslash-normalized SSRF paths before upstream fetch', async () => {
+      let called = false;
+      const request = new Request('https://connectly-proxy.workers.dev/%5cattacker.example/leak', {
+        headers: { 'cf-connecting-ip': '203.0.113.10' },
+      });
+      const response = await handleProxyRequest(request, hardenedEnv, async () => {
+        called = true;
+        return new Response('nope');
+      });
+      assert.strictEqual(response.status, 400);
+      assert.strictEqual(called, false);
+    });
+
+    it('never leaks PROXY_SECRET, Authorization, or Cookie headers to static FRONTEND_ORIGIN', async () => {
+      let forwardedHeaders = null;
+      const mockFetch = async (_url, options) => {
+        forwardedHeaders = options.headers;
+        return new Response('<html>ok</html>', { status: 200 });
+      };
+      const request = new Request('https://connectly-proxy.workers.dev/dashboard', {
+        headers: {
+          authorization: 'Bearer secret-jwt',
+          cookie: 'connectly_refresh=secret-cookie',
+          'x-proxy-secret': 'spoofed',
+          'cf-connecting-ip': '203.0.113.10',
+        },
+      });
+      const response = await handleProxyRequest(request, hardenedEnv, mockFetch);
+      assert.strictEqual(response.status, 200);
+      assert.strictEqual(forwardedHeaders.get('x-proxy-secret'), null);
+      assert.strictEqual(forwardedHeaders.get('authorization'), null);
+      assert.strictEqual(forwardedHeaders.get('cookie'), null);
+      assert.strictEqual(response.headers.get('X-Frame-Options'), 'DENY');
+      assert.strictEqual(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    });
+
+    it('blocks cross-origin WebSocket upgrades (CSWSH defense)', async () => {
+      const request = new Request('https://connectly-proxy.workers.dev/socket.io/?EIO=4&transport=websocket', {
+        method: 'GET',
+        headers: {
+          upgrade: 'websocket',
+          connection: 'Upgrade',
+          origin: 'https://evil-attacker.example',
+          'cf-connecting-ip': '203.0.113.10',
+        },
+      });
+      const response = await handleProxyRequest(request, hardenedEnv, async () => {
+        throw new Error('Should not reach upstream');
+      });
+      assert.strictEqual(response.status, 403);
+      const data = await response.json();
+      assert.strictEqual(data.code, 'FORBIDDEN_WEBSOCKET_ORIGIN');
+    });
+
+    it('strips spoofed forwarding headers and hop-by-hop headers listed in Connection', () => {
+      const incoming = new Headers({
+        connection: 'x-internal-hop, keep-alive',
+        'x-internal-hop': 'smuggled',
+        'x-forwarded-host': 'evil.example',
+        'x-forwarded-proto': 'http',
+        forwarded: 'for=1.2.3.4',
+        'cf-connecting-ip': '203.0.113.10',
+      });
+      const forwarded = prepareForwardedHeaders(incoming, 'backend.koyeb.app', hardenedEnv, {
+        isBackend: true,
+        isWebSocketUpgrade: false,
+      });
+      assert.strictEqual(forwarded.get('x-internal-hop'), null);
+      assert.strictEqual(forwarded.get('x-forwarded-host'), null);
+      assert.strictEqual(forwarded.get('x-forwarded-proto'), null);
+      assert.strictEqual(forwarded.get('forwarded'), null);
+      assert.strictEqual(forwarded.get('connection'), null);
+    });
+  });
 });

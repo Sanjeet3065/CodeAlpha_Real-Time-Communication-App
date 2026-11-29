@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { User, type IUser } from '../models/User.model.js';
 import { AuthSession } from '../models/Session.model.js';
 import { env } from '../config/env.js';
+import { logger } from '../utils/logger.js';
 import { userService, buildUserProfileResponse } from '../services/user.service.js';
 import {
   GoogleAuthError,
@@ -74,7 +75,13 @@ export async function register(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    console.error('[Auth Controller] Register error:', error);
+    logger.error('[Auth Controller] Register error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     res.status(500).json({
       status: 500,
       code: 'INTERNAL_SERVER_ERROR',
@@ -412,7 +419,13 @@ export async function login(req: Request, res: Response): Promise<void> {
 
     await issueAuthenticatedSession(req, res, user);
   } catch (error) {
-    console.error('[Auth Controller] Login error:', error);
+    logger.error('[Auth Controller] Login error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     res.status(500).json({
       status: 500,
       code: 'INTERNAL_SERVER_ERROR',
@@ -549,6 +562,27 @@ export async function googleAuth(
         }
       }
     } else {
+      // Prevent pre-hijacking: if an attacker pre-registered an unverified local account
+      // with the victim's email before Google sign-in verified ownership, strip the
+      // unverified local password and revoke any pre-existing sessions.
+      if (user.isEmailVerified === false && user.hasLocalPassword && user._id) {
+        const replacementSentinel = await hashPassword(crypto.randomBytes(48).toString('base64url'));
+        user.hasLocalPassword = false;
+        await Promise.all([
+          User.updateOne(
+            { _id: user._id },
+            { $set: { hasLocalPassword: false, passwordHash: replacementSentinel } }
+          ),
+          AuthSession.updateMany({ userId: user._id }, { isValid: false }),
+        ]);
+        securityAudit.log({
+          eventType: 'AUTH_SESSION_REVOKED',
+          userId: user._id.toString(),
+          ip: req.ip || req.socket.remoteAddress,
+          userAgent: req.headers['user-agent'] as string,
+          details: { reason: 'unverified_local_credentials_cleared_on_google_link' },
+        });
+      }
       await resetFn(user, profile.avatarUrl, profile.subjectId);
     }
 
@@ -580,7 +614,13 @@ export async function googleAuth(
       return;
     }
 
-    console.error('[Auth Controller] Google Auth error:', error);
+    logger.error('[Auth Controller] Google Auth error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     res.status(500).json({
       status: 500,
       code: 'INTERNAL_SERVER_ERROR',
@@ -621,7 +661,6 @@ export async function refresh(req: Request, res: Response): Promise<void> {
 
     // Atomically find and invalidate an active session across candidates (preferring latest client body token)
     let activeSession = null;
-    let hashedToken = candidateHashes[0];
     for (const candidateHash of candidateHashes) {
       const found = await AuthSession.findOneAndUpdate(
         { refreshTokenHash: candidateHash, isValid: true },
@@ -630,7 +669,6 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       );
       if (found) {
         activeSession = found;
-        hashedToken = candidateHash;
         break;
       }
     }
@@ -706,8 +744,10 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Active session was NOT found. Check if an invalidated session exists (Reuse detection)
-    const existingSession = await AuthSession.findOne({ refreshTokenHash: hashedToken });
+    // Active session was NOT found. Check if ANY supplied candidate hash belongs to an invalidated session (Reuse detection)
+    const existingSession = await AuthSession.findOne({
+      refreshTokenHash: { $in: candidateHashes },
+    });
 
     if (!existingSession) {
       clearRefreshCookie(res);
@@ -729,9 +769,10 @@ export async function refresh(req: Request, res: Response): Promise<void> {
     const isConcurrentRace = rotatedAtMs > 0 && now - rotatedAtMs < 5000;
 
     if (isConcurrentRace) {
-      console.warn(
-        `[Security] Concurrent token refresh race detected within grace window for family: ${existingSession.familyId}`
-      );
+      logger.warn('[Security] Concurrent token refresh race detected within grace window', {
+        requestId: req.id,
+        metadata: { familyId: existingSession.familyId },
+      });
       res.status(401).json({
         status: 401,
         code: 'CONCURRENT_REFRESH',
@@ -743,9 +784,11 @@ export async function refresh(req: Request, res: Response): Promise<void> {
 
     // Genuine token reuse: The rotated token was replayed outside the grace window.
     // Revoke the affected token family to isolate the breach.
-    console.warn(
-      `[Security] Token reuse detected for family ${existingSession.familyId} (userId: ${existingSession.userId}). Revoking token family.`
-    );
+    logger.warn('[Security] Token reuse detected — revoking token family', {
+      requestId: req.id,
+      userId: existingSession.userId.toString(),
+      metadata: { familyId: existingSession.familyId },
+    });
     securityAudit.log({
       eventType: 'AUTH_TOKEN_REUSE_DETECTED',
       userId: existingSession.userId.toString(),
@@ -763,7 +806,13 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('[Auth Controller] Refresh error:', error);
+    logger.error('[Auth Controller] Refresh error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     res.status(500).json({
       status: 500,
       code: 'INTERNAL_SERVER_ERROR',
@@ -812,7 +861,13 @@ export async function logout(req: Request, res: Response): Promise<void> {
       message: 'Successfully logged out.',
     });
   } catch (error) {
-    console.error('[Auth Controller] Logout error:', error);
+    logger.error('[Auth Controller] Logout error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     clearRefreshCookie(res);
     res.status(500).json({
       status: 500,
@@ -850,7 +905,13 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
     res.status(200).json(buildUserProfileResponse(user, resolvedPreferences));
   } catch (error) {
-    console.error('[Auth Controller] GetMe error:', error);
+    logger.error('[Auth Controller] GetMe error', {
+      requestId: req.id,
+      error: {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
     res.status(500).json({
       status: 500,
       code: 'INTERNAL_SERVER_ERROR',

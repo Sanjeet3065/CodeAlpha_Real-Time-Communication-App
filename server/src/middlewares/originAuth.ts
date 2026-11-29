@@ -63,96 +63,122 @@ export function isHealthRoute(rawPath: string): boolean {
   return EXACT_HEALTH_PATHS.has(normalized);
 }
 
+export interface OriginVerificationResult {
+  allowed: boolean;
+  statusCode?: 403 | 500;
+  code?: string;
+  message?: string;
+  verifiedClientIp?: string;
+}
+
+/**
+ * Shared origin verification for Express HTTP, Socket.IO handshake, and LiveKit WebSocket upgrades.
+ */
+export function verifyHttpOriginHeaders(
+  rawPath: string,
+  headers: Record<string, string | string[] | undefined>,
+  options?: { proxySecretOverride?: string; remoteIp?: string; method?: string }
+): OriginVerificationResult {
+  const isProduction = env.NODE_ENV === 'production';
+  const isDirectMode =
+    options?.proxySecretOverride === undefined && env.ORIGIN_AUTH_MODE === 'direct';
+  const activeSecret =
+    options?.proxySecretOverride !== undefined ? options.proxySecretOverride : env.PROXY_SECRET;
+
+  if (isProduction && !isDirectMode && (!activeSecret || !activeSecret.trim())) {
+    logger.error('[OriginAuth] CRITICAL CONFIGURATION ERROR: PROXY_SECRET is missing in production mode.');
+    return {
+      allowed: false,
+      statusCode: 500,
+      code: 'ORIGIN_AUTH_MISCONFIGURED',
+      message: 'Origin authentication is misconfigured on backend.',
+    };
+  }
+
+  if (!activeSecret) {
+    return { allowed: true };
+  }
+
+  if (isHealthRoute(rawPath)) {
+    return { allowed: true };
+  }
+
+  const rawProvidedSecret = headers['x-proxy-secret'];
+  if (typeof rawProvidedSecret !== 'string' || !rawProvidedSecret) {
+    logger.warn('[OriginAuth] Blocked direct request to backend origin: missing X-Proxy-Secret', {
+      path: rawPath,
+      method: options?.method,
+      remoteIp: options?.remoteIp,
+    });
+    return {
+      allowed: false,
+      statusCode: 403,
+      code: 'ORIGIN_AUTHENTICATION_REQUIRED',
+      message:
+        'Direct access to backend origin is forbidden. Requests must route through authorized reverse proxy.',
+    };
+  }
+
+  const expectedBuf = Buffer.from(activeSecret, 'utf-8');
+  const providedBuf = Buffer.from(rawProvidedSecret, 'utf-8');
+  const isSecretValid =
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!isSecretValid) {
+    logger.warn('[OriginAuth] Blocked request to backend origin: invalid X-Proxy-Secret', {
+      path: rawPath,
+      method: options?.method,
+      remoteIp: options?.remoteIp,
+    });
+    return {
+      allowed: false,
+      statusCode: 403,
+      code: 'ORIGIN_AUTHENTICATION_FAILED',
+      message: 'Invalid reverse proxy origin credential.',
+    };
+  }
+
+  const rawVerifiedIp = headers['x-verified-client-ip'];
+  let verifiedClientIp: string | undefined;
+  if (typeof rawVerifiedIp === 'string') {
+    const trimmedIp = rawVerifiedIp.trim();
+    if (isValidIp(trimmedIp)) {
+      verifiedClientIp = trimmedIp;
+    }
+  }
+
+  return { allowed: true, verifiedClientIp };
+}
+
 export function createOriginAuthMiddleware(options?: {
   proxySecretOverride?: string;
   enforceInTest?: boolean;
 }) {
   return function originAuthMiddleware(req: Request, res: Response, next: NextFunction): void {
-    const isProduction = env.NODE_ENV === 'production';
-    const isDirectMode =
-      options?.proxySecretOverride === undefined && env.ORIGIN_AUTH_MODE === 'direct';
-    const activeSecret =
-      options?.proxySecretOverride !== undefined ? options.proxySecretOverride : env.PROXY_SECRET;
+    const result = verifyHttpOriginHeaders(req.path || '', req.headers, {
+      proxySecretOverride: options?.proxySecretOverride,
+      remoteIp: req.socket?.remoteAddress,
+      method: req.method,
+    });
 
-    // F-06S-01: Defensive fail-closed in production proxy mode if PROXY_SECRET is missing or empty.
-    // Split-origin direct mode (ORIGIN_AUTH_MODE=direct, e.g. Vercel + Render without Cloudflare Worker)
-    // enforces strict HTTPS CORS + Origin/Referer CSRF + JWT authentication without a proxy secret.
-    if (isProduction && !isDirectMode && (!activeSecret || !activeSecret.trim())) {
-      logger.error('[OriginAuth] CRITICAL CONFIGURATION ERROR: PROXY_SECRET is missing in production mode.');
-      res.status(500).json({
-        status: 500,
-        code: 'ORIGIN_AUTH_MISCONFIGURED',
-        message: 'Origin authentication is misconfigured on backend.',
+    if (!result.allowed) {
+      res.status(result.statusCode || 403).json({
+        status: result.statusCode || 403,
+        code: result.code || 'ORIGIN_AUTHENTICATION_FAILED',
+        message: result.message || 'Origin authentication failed.',
         timestamp: new Date().toISOString(),
       });
       return;
     }
 
-    // If no secret is configured (local dev/test OR explicit ORIGIN_AUTH_MODE=direct), proceed
-    if (!activeSecret) {
-      return next();
-    }
-
-    // Health and readiness probes are exempt so PaaS container orchestration can assess liveness (F-06S-05)
-    const path = req.path || '';
-    if (isHealthRoute(path)) {
-      return next();
-    }
-
-    // Check incoming X-Proxy-Secret header
-    const rawProvidedSecret = req.headers['x-proxy-secret'];
-    if (typeof rawProvidedSecret !== 'string' || !rawProvidedSecret) {
-      logger.warn('[OriginAuth] Blocked direct request to backend origin: missing X-Proxy-Secret', {
-        path: req.originalUrl || req.url,
-        method: req.method,
-        remoteIp: req.socket?.remoteAddress,
+    if (result.verifiedClientIp) {
+      (req as any).verifiedClientIp = result.verifiedClientIp;
+      Object.defineProperty(req, 'ip', {
+        value: result.verifiedClientIp,
+        configurable: true,
+        writable: true,
       });
-
-      res.status(403).json({
-        status: 403,
-        code: 'ORIGIN_AUTHENTICATION_REQUIRED',
-        message: 'Direct access to backend origin is forbidden. Requests must route through authorized reverse proxy.',
-        timestamp: new Date().toISOString(),
-      });
-      return;
-    }
-
-    // Constant-time comparison to prevent timing side-channel attacks
-    const expectedBuf = Buffer.from(activeSecret, 'utf-8');
-    const providedBuf = Buffer.from(rawProvidedSecret, 'utf-8');
-    const isSecretValid =
-      expectedBuf.length === providedBuf.length &&
-      crypto.timingSafeEqual(expectedBuf, providedBuf);
-
-    if (!isSecretValid) {
-      logger.warn('[OriginAuth] Blocked request to backend origin: invalid X-Proxy-Secret', {
-        path: req.originalUrl || req.url,
-        method: req.method,
-        remoteIp: req.socket?.remoteAddress,
-      });
-
-      res.status(403).json({
-        status: 403,
-        code: 'ORIGIN_AUTHENTICATION_FAILED',
-        message: 'Invalid reverse proxy origin credential.',
-        timestamp: new Date().toISOString(),
-      });
-      return;
-    }
-
-    // Origin authenticated: verify and attribute trusted client IP if supplied by Worker
-    const rawVerifiedIp = req.headers['x-verified-client-ip'];
-    if (typeof rawVerifiedIp === 'string') {
-      const trimmedIp = rawVerifiedIp.trim();
-      if (isValidIp(trimmedIp)) {
-        (req as any).verifiedClientIp = trimmedIp;
-        // Override Express req.ip property for rate limiters, auth logging, and error handling
-        Object.defineProperty(req, 'ip', {
-          value: trimmedIp,
-          configurable: true,
-          writable: true,
-        });
-      }
     }
 
     return next();

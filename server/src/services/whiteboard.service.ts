@@ -300,6 +300,16 @@ export class WhiteboardService {
                     if (!currentElement || currentElement.isDeleted) {
                       continue;
                     }
+                    const canModify =
+                      currentElement.createdBy?.equals?.(userId) ||
+                      participant.role === 'host' ||
+                      participant.role === 'co-host';
+                    if (!canModify) {
+                      throw new ForbiddenError(
+                        'You can only edit whiteboard elements you created.',
+                        'WHITEBOARD_ACCESS_DENIED'
+                      );
+                    }
                     prevElementState = JSON.parse(JSON.stringify(currentElement));
                     if (op.element) {
                       if (op.element.x !== undefined) currentElement.x = op.element.x;
@@ -323,6 +333,16 @@ export class WhiteboardService {
                   } else if (op.type === 'delete') {
                     if (!currentElement || currentElement.isDeleted) {
                       continue;
+                    }
+                    const canDelete =
+                      currentElement.createdBy?.equals?.(userId) ||
+                      participant.role === 'host' ||
+                      participant.role === 'co-host';
+                    if (!canDelete) {
+                      throw new ForbiddenError(
+                        'You can only delete whiteboard elements you created.',
+                        'WHITEBOARD_ACCESS_DENIED'
+                      );
                     }
                     prevElementState = JSON.parse(JSON.stringify(currentElement));
                     currentElement.isDeleted = true;

@@ -171,17 +171,14 @@ UserSchema.index({ passwordResetToken: 1 }, { sparse: true });
 UserSchema.index({ googleSub: 1 }, { sparse: true });
 UserSchema.index({ createdAt: -1 });
 
-// Phase 15: DEF-15-01 - Bearer Token Hashing Support (SHA-256)
-// Safely queries bearer tokens matching either the SHA-256 hash or legacy unhashed token
+// Phase 15: DEF-15-01 - Bearer Token Hashing (SHA-256 only, no plaintext fallback)
 UserSchema.statics.findByHashedToken = async function (
   field: 'emailVerificationToken' | 'passwordResetToken',
   rawToken: string
 ) {
   if (!rawToken || typeof rawToken !== 'string') return null;
   const hashed = hashBearerToken(rawToken);
-  return this.findOne({
-    $or: [{ [field]: hashed }, { [field]: rawToken.trim() }],
-  });
+  return this.findOne({ [field]: hashed });
 };
 
 export const User: UserModel =

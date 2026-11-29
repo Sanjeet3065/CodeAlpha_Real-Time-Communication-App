@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { Types } from 'mongoose';
 import {
   createMeeting,
   validateMeeting,
@@ -44,6 +45,9 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { env } from '../config/env.js';
+import { MeetingParticipant } from '../models/MeetingParticipant.model.js';
+import { meetingService } from '../services/meeting.service.js';
+import { AppError, ForbiddenError, UnauthorizedError } from '../utils/errors.js';
 import { requireAuth } from '../middlewares/auth.middleware.js';
 import { requireFileSharingEnabled } from '../middlewares/fileSharingGate.js';
 import { validateRequestOrigin } from '../middlewares/csrf.middleware.js';
@@ -284,11 +288,42 @@ const upload = multer({
   },
 });
 
+async function requireAdmittedBeforeUpload(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  const userId = req.user?.sub;
+  if (!userId || !Types.ObjectId.isValid(userId)) {
+    throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
+  }
+  const meeting = await meetingService.findMeetingAndEnforceExpiration(req.params.meetingCode || '');
+  if (meeting.status === 'ENDED' || meeting.status === 'EXPIRED') {
+    throw new AppError(
+      'This meeting is no longer active.',
+      410,
+      meeting.status === 'EXPIRED' ? 'MEETING_EXPIRED' : 'MEETING_ENDED'
+    );
+  }
+  const participant = await MeetingParticipant.findOne({
+    meetingId: meeting._id,
+    userId,
+    admissionStatus: 'ADMITTED',
+  })
+    .select('_id')
+    .lean();
+  if (!participant) {
+    throw new ForbiddenError('Only admitted meeting participants can share files.', 'FILE_ACCESS_DENIED');
+  }
+  next();
+}
+
 meetingsRouter.post(
   '/:meetingCode/files/upload',
   requireFileSharingEnabled,
   validateRequestOrigin,
   meetingActionLimiter,
+  asyncHandler(requireAdmittedBeforeUpload),
   upload.single('file'),
   asyncHandler(uploadMeetingFile)
 );
