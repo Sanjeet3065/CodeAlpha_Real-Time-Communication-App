@@ -13,6 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { getAvatarAccentClasses } from '@/lib/avatarAccent';
+import { getUserInitials } from '@/lib/utils';
 import { EditProfileModal } from './EditProfileModal';
 
 export const AccountMenu: React.FC = () => {
@@ -26,13 +27,7 @@ export const AccountMenu: React.FC = () => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pendingFocusEdgeRef = useRef<'first' | 'last' | null>(null);
 
-  const getInitials = () => {
-    if (!user) return 'U';
-    const first = user.firstName?.[0] || '';
-    const last = user.lastName?.[0] || '';
-    const fallback = user.email?.[0] || 'U';
-    return (first + last).toUpperCase() || fallback.toUpperCase();
-  };
+  const initials = getUserInitials(user);
 
   const displayName = user?.firstName
     ? `${user.firstName} ${user.lastName || ''}`.trim()
@@ -167,7 +162,7 @@ export const AccountMenu: React.FC = () => {
               user?.avatarColor
             )}`}
           >
-            {getInitials()}
+            {initials}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] truncate">
@@ -272,7 +267,7 @@ export const AccountMenu: React.FC = () => {
             user?.avatarColor
           )}`}
         >
-          {getInitials()}
+          {initials}
         </div>
         <span className="hidden sm:inline-block lg:hidden xl:inline-block text-xs font-semibold text-[#1F2428] dark:text-[#EAECEE] max-w-[128px] truncate">
           {displayName}

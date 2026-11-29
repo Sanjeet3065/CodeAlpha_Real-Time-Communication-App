@@ -25,6 +25,7 @@ import type { SharedFile, FileUploadProgress } from '@/types/files';
 import type { ParticipantRole } from '@/types/meeting';
 import { ConfirmActionDialog } from './ConfirmActionDialog';
 import { FILE_TONE_CLASSES, getFileToneKey } from '@/lib/studioTokens';
+import { formatBytes } from '@/lib/utils';
 
 interface FilesPanelProps {
   files: SharedFile[];
@@ -40,14 +41,6 @@ interface FilesPanelProps {
   currentUserId?: string;
   currentUserRole?: ParticipantRole;
   onClose?: () => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
 function formatTime(isoString: string): string {

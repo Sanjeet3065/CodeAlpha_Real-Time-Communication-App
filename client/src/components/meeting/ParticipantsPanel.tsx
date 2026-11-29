@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crown, ShieldCheck, UserMinus, ArrowUpCircle, ArrowDownCircle, Users } from 'lucide-react';
 import type { MeetingParticipantInfo, MeetingSummary, ParticipantRole } from '@/types/meeting';
+import { getInitialsFromName as getInitials } from '@/lib/utils';
 
 interface ParticipantsPanelProps {
   meeting: MeetingSummary;
@@ -11,13 +12,6 @@ interface ParticipantsPanelProps {
   onPromoteCoHost: (participant: MeetingParticipantInfo) => void;
   onRevokeCoHost: (participant: MeetingParticipantInfo) => void;
   onRequestRemove: (participant: MeetingParticipantInfo) => void;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export const ParticipantsPanel: React.FC<ParticipantsPanelProps> = ({

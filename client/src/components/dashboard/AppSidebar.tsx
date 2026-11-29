@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { getAvatarAccentClasses } from '@/lib/avatarAccent';
+import { getUserInitials } from '@/lib/utils';
 import {
   LayoutDashboard,
   Calendar,
@@ -53,12 +54,7 @@ function prefetchRouteChunk(href: string) {
 export const AppSidebar: React.FC<AppSidebarProps> = ({ onCloseMobile, className = '' }) => {
   const { user } = useAuth();
 
-  const getInitials = () => {
-    if (!user) return 'U';
-    const first = user.firstName?.[0] || '';
-    const last = user.lastName?.[0] || '';
-    return (first + last).toUpperCase() || 'U';
-  };
+  const initials = getUserInitials({ firstName: user?.firstName, lastName: user?.lastName });
 
   const fullName = user?.firstName
     ? `${user.firstName} ${user.lastName || ''}`.trim()
@@ -141,7 +137,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ onCloseMobile, className
           className="p-2.5 bg-[#F3F2EE] dark:bg-[#141619] hover:bg-[#EAE8E1] dark:hover:bg-[#24282E] rounded-xl border border-[#DDDAD0]/80 dark:border-[#2B3038] flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399]"
         >
           <div className={`w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center flex-shrink-0 ${getAvatarAccentClasses(user?.avatarColor)}`}>
-            {getInitials()}
+            {initials}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-[#1F2428] dark:text-[#EAECEE] truncate">

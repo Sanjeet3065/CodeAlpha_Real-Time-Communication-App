@@ -33,13 +33,7 @@ import { createRealtimeEventGuard } from '@/utils/realtimeIdempotency';
 import { ApiError } from '@/services/authApi';
 import type { MeetingMetadataResponse } from '@/types/meeting';
 import type { Socket } from 'socket.io-client';
-
-function getInitials(firstName?: string, lastName?: string, fallback?: string): string {
-  const full = `${firstName || ''} ${lastName || ''}`.trim() || fallback || 'U';
-  const parts = full.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
+import { getInitialsFromName } from '@/lib/utils';
 
 export const PreJoinLobbyPage: React.FC = () => {
   const { meetingCode: rawParam } = useParams<{ meetingCode: string }>();
@@ -437,7 +431,10 @@ export const PreJoinLobbyPage: React.FC = () => {
                   ) : (
                     <div className="flex flex-col items-center justify-center text-center px-4 space-y-2.5">
                       <div className="w-20 h-20 rounded-full bg-[#2F6F68]/25 border-2 border-[#5FA399] text-[#5FA399] font-display text-2xl font-bold flex items-center justify-center">
-                        {getInitials(user?.firstName, user?.lastName, user?.email)}
+                        {getInitialsFromName(
+                          `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
+                          user?.email || 'U'
+                        )}
                       </div>
                       <div>
                         <p className="font-display text-base font-bold text-white">

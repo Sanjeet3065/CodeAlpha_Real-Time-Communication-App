@@ -52,7 +52,7 @@ interface ParsedEocd {
 /**
  * Searches backwards for End of Central Directory (EOCD) record in a tail buffer.
  */
-function findEocdInTail(tailBuffer: Buffer, totalFileSize: number, tailOffsetInFile: number): ParsedEocd {
+function findEocdInTail(tailBuffer: Buffer, tailOffsetInFile: number): ParsedEocd {
   if (!tailBuffer || tailBuffer.length < 22) {
     throw new BadRequestError('Invalid or truncated archive payload.', 'CORRUPTED_ARCHIVE');
   }
@@ -295,7 +295,7 @@ export function inspectZipArchive(buffer: Buffer): ArchiveValidationResult {
 
   const tailLength = Math.min(buffer.length, 65557);
   const tailBuffer = buffer.subarray(buffer.length - tailLength);
-  const eocd = findEocdInTail(tailBuffer, buffer.length, buffer.length - tailLength);
+  const eocd = findEocdInTail(tailBuffer, buffer.length - tailLength);
 
   const cdBuffer = buffer.subarray(eocd.cdOffset, eocd.cdOffset + eocd.cdSize);
   const { entries, totalCompressedSize, totalUncompressedSize } = parseCentralDirectoryBuffer(
@@ -403,7 +403,7 @@ export async function validateStorageArchive(
     versionId
   );
 
-  const eocd = findEocdInTail(tailBuffer, totalSizeBytes, tailOffsetInFile);
+  const eocd = findEocdInTail(tailBuffer, tailOffsetInFile);
 
   // 3. Read Central Directory through bounded range read
   const cdBuffer = await storageProvider.readByteRange(

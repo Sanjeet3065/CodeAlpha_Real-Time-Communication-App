@@ -8,6 +8,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { AttachableMediaTrack, ParticipantRole } from '@/types/meeting';
+import { getInitialsFromName as getInitials } from '@/lib/utils';
 
 export interface ParticipantVideoTileProps {
   participantKey: string;
@@ -22,13 +23,6 @@ export interface ParticipantVideoTileProps {
   videoTrack: AttachableMediaTrack | null;
   aspectClassName: string;
   compact?: boolean;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({

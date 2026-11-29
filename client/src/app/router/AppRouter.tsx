@@ -3,16 +3,16 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/layouts/AppLayout';
 import { AuthGatewayPage } from '@/pages/AuthGatewayPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
-import { LoginPage } from '@/pages/LoginPage';
-import { RegisterPage } from '@/pages/RegisterPage';
-import { DashboardPage } from '@/pages/DashboardPage';
-import { DownloadsPage } from '@/pages/DownloadsPage';
-import { MeetingsPage } from '@/pages/MeetingsPage';
-import { SettingsPage } from '@/pages/SettingsPage';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { PublicOnlyRoute } from '@/components/auth/PublicOnlyRoute';
 import { LoadingFallback } from '@/components/feedback/LoadingFallback';
 
+const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const DownloadsPage = lazy(() => import('@/pages/DownloadsPage'));
+const MeetingsPage = lazy(() => import('@/pages/MeetingsPage'));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const PreJoinLobbyPage = lazy(() => import('@/pages/PreJoinLobbyPage'));
 const MeetingRoomPage = lazy(() => import('@/pages/MeetingRoomPage'));
 
@@ -31,7 +31,9 @@ export const AppRouter: React.FC = () => {
         path="/login"
         element={
           <PublicOnlyRoute>
-            <LoginPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <LoginPage />
+            </Suspense>
           </PublicOnlyRoute>
         }
       />
@@ -39,7 +41,9 @@ export const AppRouter: React.FC = () => {
         path="/register"
         element={
           <PublicOnlyRoute>
-            <RegisterPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <RegisterPage />
+            </Suspense>
           </PublicOnlyRoute>
         }
       />
@@ -49,7 +53,9 @@ export const AppRouter: React.FC = () => {
         path="/dashboard"
         element={
           <ProtectedRoute>
-            <DashboardPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <DashboardPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
@@ -57,7 +63,9 @@ export const AppRouter: React.FC = () => {
         path="/downloads"
         element={
           <ProtectedRoute>
-            <DownloadsPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <DownloadsPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
@@ -65,7 +73,9 @@ export const AppRouter: React.FC = () => {
         path="/meetings"
         element={
           <ProtectedRoute>
-            <MeetingsPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <MeetingsPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
@@ -73,7 +83,9 @@ export const AppRouter: React.FC = () => {
         path="/meetings/scheduled"
         element={
           <ProtectedRoute>
-            <MeetingsPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <MeetingsPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
@@ -81,7 +93,9 @@ export const AppRouter: React.FC = () => {
         path="/meetings/history"
         element={
           <ProtectedRoute>
-            <MeetingsPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <MeetingsPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
@@ -89,7 +103,9 @@ export const AppRouter: React.FC = () => {
         path="/settings"
         element={
           <ProtectedRoute>
-            <SettingsPage />
+            <Suspense fallback={<LoadingFallback />}>
+              <SettingsPage />
+            </Suspense>
           </ProtectedRoute>
         }
       />
