@@ -260,7 +260,7 @@ async function issueAuthenticatedSession(
   const refreshToken = generateRefreshToken();
   const refreshTokenHash = hashToken(refreshToken);
   const familyId = generateFamilyId();
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days rolling window
 
   const accessToken = generateAccessToken({
     sub: userIdStr,
@@ -305,6 +305,7 @@ async function issueAuthenticatedSession(
       updatedAt: user.updatedAt ?? new Date(),
     },
     accessToken,
+    refreshToken,
   });
 }
 
@@ -641,7 +642,7 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       // Issue new rotated refresh token & session inheriting the same familyId
       const newRefreshToken = generateRefreshToken();
       const newRefreshTokenHash = hashToken(newRefreshToken);
-      const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
       await AuthSession.create({
         userId: user._id,
@@ -677,6 +678,7 @@ export async function refresh(req: Request, res: Response): Promise<void> {
       res.status(200).json({
         success: true,
         accessToken: newAccessToken,
+        refreshToken: newRefreshToken,
         user: buildUserProfileResponse(user, resolvedPreferences),
       });
       return;

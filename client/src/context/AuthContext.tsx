@@ -7,7 +7,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import type { User, LoginData, RegisterData, GoogleAuthData } from '@/types/auth';
-import { authApi } from '@/services/authApi';
+import { ApiError, authApi } from '@/services/authApi';
 
 export interface AuthContextType {
   user: User | null;
@@ -32,8 +32,10 @@ const UI_USER_CACHE_KEY = 'cly_ui_user_cache';
 
 function readCachedUiUser(): User | null {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return null;
-    const raw = window.sessionStorage.getItem(UI_USER_CACHE_KEY);
+    if (typeof window === 'undefined') return null;
+    const raw =
+      window.localStorage?.getItem(UI_USER_CACHE_KEY) ||
+      window.sessionStorage?.getItem(UI_USER_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as User;
     if (!parsed || typeof parsed.id !== 'string' || typeof parsed.email !== 'string') {
@@ -47,9 +49,10 @@ function readCachedUiUser(): User | null {
 
 function writeCachedUiUser(user: User | null): void {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    if (typeof window === 'undefined') return;
     if (!user) {
-      window.sessionStorage.removeItem(UI_USER_CACHE_KEY);
+      window.localStorage?.removeItem(UI_USER_CACHE_KEY);
+      window.sessionStorage?.removeItem(UI_USER_CACHE_KEY);
       return;
     }
     const safeSummary: User = {
@@ -62,7 +65,8 @@ function writeCachedUiUser(user: User | null): void {
       isEmailVerified: user.isEmailVerified,
       preferences: user.preferences,
     };
-    window.sessionStorage.setItem(UI_USER_CACHE_KEY, JSON.stringify(safeSummary));
+    window.localStorage?.setItem(UI_USER_CACHE_KEY, JSON.stringify(safeSummary));
+    window.sessionStorage?.removeItem(UI_USER_CACHE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -85,16 +89,32 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } else {
         setUserAndCache(null);
       }
-    } catch {
-      setUserAndCache(null);
+    } catch (err) {
+      // Only clear cached user when the server explicitly rejects the session (401/403).
+      // Preserve session across transient network drops or backend cold-start wakeups.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        if (err.code !== 'CONCURRENT_REFRESH') {
+          setUserAndCache(null);
+        }
+      }
     } finally {
       setIsLoading(false);
     }
   }, [setUserAndCache]);
 
   useEffect(() => {
-    initAuth();
+    void initAuth();
   }, [initAuth]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === UI_USER_CACHE_KEY) {
+        setUser(readCachedUiUser());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const login = async (data: LoginData): Promise<void> => {
     const response = await authApi.login(data);

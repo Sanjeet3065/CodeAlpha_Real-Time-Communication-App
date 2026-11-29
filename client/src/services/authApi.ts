@@ -16,11 +16,54 @@ const API_BASE_URL =
 
 let inMemoryAccessToken: string | null = null;
 let activeAuthRefreshPromise: Promise<AuthResponse> | null = null;
+let persistRefreshAcrossSessions = true;
+
+const REFRESH_TOKEN_STORAGE_KEY = 'cly_refresh_token';
+
+function readStoredRefreshToken(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return (
+      window.localStorage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
+      window.sessionStorage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRefreshToken(token: string | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (!token) {
+      window.localStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      window.sessionStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      return;
+    }
+    if (persistRefreshAcrossSessions) {
+      window.localStorage?.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+      window.sessionStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    } else {
+      window.sessionStorage?.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+      window.localStorage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 export const authStorage = {
   getAccessToken: (): string | null => inMemoryAccessToken,
   setAccessToken: (token: string | null): void => {
     inMemoryAccessToken = token;
+  },
+  getRefreshToken: (): string | null => readStoredRefreshToken(),
+  setRefreshToken: (token: string | null): void => {
+    writeStoredRefreshToken(token);
+  },
+  setPersistSession: (persist: boolean): void => {
+    persistRefreshAcrossSessions = persist;
   },
 };
 
@@ -139,13 +182,14 @@ export const authApi = {
   },
 
   async login(data: LoginData): Promise<AuthResponse> {
+    authStorage.setPersistSession(data.rememberMe !== false);
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...csrfHeaders,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify({ email: data.email, password: data.password }),
       credentials: 'include',
     });
 
@@ -155,6 +199,9 @@ export const authApi = {
 
     const authRes: AuthResponse = await res.json();
     authStorage.setAccessToken(authRes.accessToken);
+    if (authRes.refreshToken) {
+      authStorage.setRefreshToken(authRes.refreshToken);
+    }
     return authRes;
   },
 
@@ -172,6 +219,7 @@ export const authApi = {
   },
 
   async googleLogin(data: GoogleAuthData): Promise<AuthResponse> {
+    authStorage.setPersistSession(true);
     const res = await fetch(`${API_BASE_URL}/auth/google`, {
       method: 'POST',
       headers: {
@@ -188,6 +236,9 @@ export const authApi = {
 
     const authRes: AuthResponse = await res.json();
     authStorage.setAccessToken(authRes.accessToken);
+    if (authRes.refreshToken) {
+      authStorage.setRefreshToken(authRes.refreshToken);
+    }
     return authRes;
   },
 
@@ -197,24 +248,48 @@ export const authApi = {
     }
 
     const currentPromise: Promise<AuthResponse> = (async () => {
-      try {
+      const attemptRefresh = async (tokenOverride?: string | null): Promise<AuthResponse> => {
+        const storedRefresh = tokenOverride ?? readStoredRefreshToken();
         const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             ...csrfHeaders,
           },
+          body: storedRefresh ? JSON.stringify({ refreshToken: storedRefresh }) : undefined,
           credentials: 'include',
         });
 
         if (!res.ok) {
+          const apiErr = await parseErrorResponse(res);
+          // If another tab just rotated our stored token within the 5s grace window, retry with the newer token
+          if (apiErr.code === 'CONCURRENT_REFRESH' && storedRefresh) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            const latestStored = readStoredRefreshToken();
+            if (latestStored && latestStored !== storedRefresh) {
+              return attemptRefresh(latestStored);
+            }
+          }
           authStorage.setAccessToken(null);
-          throw await parseErrorResponse(res);
+          if (
+            (res.status === 401 || res.status === 403) &&
+            apiErr.code !== 'CONCURRENT_REFRESH'
+          ) {
+            authStorage.setRefreshToken(null);
+          }
+          throw apiErr;
         }
 
         const authRes: AuthResponse = await res.json();
         authStorage.setAccessToken(authRes.accessToken);
+        if (authRes.refreshToken) {
+          authStorage.setRefreshToken(authRes.refreshToken);
+        }
         return authRes;
+      };
+
+      try {
+        return await attemptRefresh();
       } catch (err) {
         authStorage.setAccessToken(null);
         throw err;
@@ -231,13 +306,16 @@ export const authApi = {
 
   async logout(): Promise<void> {
     activeAuthRefreshPromise = null;
+    const storedRefresh = readStoredRefreshToken();
     try {
       await fetchWithAuth(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         headers: csrfHeaders,
+        body: storedRefresh ? JSON.stringify({ refreshToken: storedRefresh }) : undefined,
       });
     } finally {
       authStorage.setAccessToken(null);
+      authStorage.setRefreshToken(null);
     }
   },
 

@@ -17,7 +17,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F3F2EE] dark:bg-[#141619] flex">
+    <div className="min-h-screen bg-[#F3F2EE] dark:bg-[#141619] flex overflow-x-hidden">
       {/* Skip to Content for WCAG 2.2 AA Accessibility */}
       <a
         href="#dashboard-main-content"

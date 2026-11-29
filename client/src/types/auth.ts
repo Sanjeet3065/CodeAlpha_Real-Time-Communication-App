@@ -49,6 +49,7 @@ export interface AuthResponse {
   message?: string;
   user: User;
   accessToken: string;
+  refreshToken?: string;
 }
 
 export interface RegisterData {
@@ -61,6 +62,7 @@ export interface RegisterData {
 export interface LoginData {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface GoogleAuthData {
