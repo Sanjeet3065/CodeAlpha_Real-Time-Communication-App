@@ -159,8 +159,11 @@ export class MeetingRealtimeHub {
       },
       maxHttpBufferSize: 100 * 1024,
       transports: ['websocket', 'polling'],
-      pingInterval: 25_000,
-      pingTimeout: 20_000,
+      pingInterval: 20_000,
+      pingTimeout: 25_000,
+      connectTimeout: 20_000,
+      perMessageDeflate: false,
+      httpCompression: false,
     });
 
     // Enforce X-Proxy-Secret origin authentication on Socket.IO HTTP polling & upgrades

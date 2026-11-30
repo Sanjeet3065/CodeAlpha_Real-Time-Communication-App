@@ -54,6 +54,10 @@ import {
   whiteboardOpAdapter,
   type TableAdapter,
 } from './supabaseMappers.js';
+import {
+  createCachedTableAdapter,
+  type CachedTableAdapter,
+} from './supabaseCacheAdapter.js';
 
 interface BridgeModelConfig {
   model: any;
@@ -608,8 +612,23 @@ export function installSupabaseBridge(): void {
     },
   ];
 
+  const cachedAdapters = new Map<string, CachedTableAdapter>();
+  const dependencyMap: Record<string, string[]> = {
+    User: ['UserPreferences'],
+    UserPreferences: ['User'],
+  };
+
   for (const cfg of configs) {
-    const bridge = new SupabaseModelBridge(cfg);
+    const cachedAdapter = createCachedTableAdapter(cfg.adapter, {
+      modelName: cfg.name,
+      onMutate: () => {
+        for (const dep of dependencyMap[cfg.name] || []) {
+          cachedAdapters.get(dep)?.invalidate();
+        }
+      },
+    });
+    cachedAdapters.set(cfg.name, cachedAdapter);
+    const bridge = new SupabaseModelBridge({ ...cfg, adapter: cachedAdapter });
     bridge.install();
     modelBridges.set(cfg.name, bridge);
   }

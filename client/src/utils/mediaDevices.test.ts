@@ -4,6 +4,9 @@ import {
   classifyMediaDeviceError,
   computeVideoGridLayout,
   enumerateAvailableDevices,
+  getAdaptiveMediaPublishProfile,
+  getPreferredCameraFrameRate,
+  getPreferredCameraResolution,
   isAudioOutputSelectionSupported,
   isScreenShareSupported,
   parseLiveKitUserId,
@@ -136,5 +139,31 @@ describe('Phase 10 Media Devices, Error Classification & Grid Layout Utilities',
     assert.strictEqual(denied.permission, 'denied');
     assert.strictEqual(denied.code, 'PERMISSION_DENIED');
     assert.match(denied.message, /Screen sharing permission was denied/i);
+  });
+
+  it('8. getAdaptiveMediaPublishProfile bounds bitrates, preserves framerate under loss, and enables DTX/RED for long-distance stability', () => {
+    const mobileUa = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36';
+    const desktopUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36';
+
+    const mobileProfile = getAdaptiveMediaPublishProfile(mobileUa);
+    assert.strictEqual(mobileProfile.isMobile, true);
+    assert.strictEqual(mobileProfile.degradationPreference, 'maintain-framerate');
+    assert.strictEqual(mobileProfile.videoCodec, 'vp8');
+    assert.strictEqual(mobileProfile.simulcast, true);
+    assert.strictEqual(mobileProfile.dtx, true);
+    assert.strictEqual(mobileProfile.red, true);
+    assert.strictEqual(mobileProfile.videoEncoding.maxBitrate, 700_000);
+    assert.strictEqual(mobileProfile.videoEncoding.maxFramerate, 24);
+    assert.deepStrictEqual(getPreferredCameraResolution(mobileUa), { width: 540, height: 720 });
+    assert.deepStrictEqual(getPreferredCameraFrameRate(mobileUa), { ideal: 24, max: 24 });
+
+    const desktopProfile = getAdaptiveMediaPublishProfile(desktopUa);
+    assert.strictEqual(desktopProfile.isMobile, false);
+    assert.strictEqual(desktopProfile.degradationPreference, 'maintain-framerate');
+    assert.strictEqual(desktopProfile.videoEncoding.maxBitrate, 950_000);
+    assert.strictEqual(desktopProfile.videoEncoding.maxFramerate, 24);
+    assert.strictEqual(desktopProfile.screenShareEncoding.maxFramerate, 15);
+    assert.deepStrictEqual(getPreferredCameraResolution(desktopUa), { width: 1280, height: 720 });
+    assert.deepStrictEqual(getPreferredCameraFrameRate(desktopUa), { ideal: 24, max: 30 });
   });
 });

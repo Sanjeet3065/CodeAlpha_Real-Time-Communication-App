@@ -1,4 +1,5 @@
 import {
+  AudioPresets,
   Room,
   RoomEvent,
   ConnectionState,
@@ -10,6 +11,8 @@ import { ApiError } from './authApi.ts';
 import { getMeetingErrorMessage } from './meetingApi.ts';
 import {
   classifyMediaDeviceError,
+  getAdaptiveMediaPublishProfile,
+  getPreferredCameraFrameRate,
   getPreferredCameraResolution,
   isAudioOutputSelectionSupported,
   isScreenShareSupported,
@@ -1363,17 +1366,30 @@ export class LiveKitRoomController {
         errorMessage: null,
       });
 
+      const mediaProfile = getAdaptiveMediaPublishProfile();
       const room = this.options.createRoom
         ? this.options.createRoom()
         : (new Room({
-            adaptiveStream: true,
+            adaptiveStream: { pauseVideoInBackground: true },
             dynacast: true,
             publishDefaults: {
-              videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
-              videoEncoding: VideoPresets.h720.encoding,
+              videoCodec: mediaProfile.videoCodec,
+              simulcast: mediaProfile.simulcast,
+              videoSimulcastLayers: mediaProfile.isMobile
+                ? [VideoPresets.h90, VideoPresets.h216]
+                : [VideoPresets.h90, VideoPresets.h360],
+              videoEncoding: mediaProfile.videoEncoding,
+              screenShareEncoding: mediaProfile.screenShareEncoding,
+              screenShareSimulcastLayers: [VideoPresets.h360],
+              degradationPreference: mediaProfile.degradationPreference,
+              audioPreset: AudioPresets.speech,
+              dtx: mediaProfile.dtx,
+              red: mediaProfile.red,
+              stopMicTrackOnMute: mediaProfile.stopMicTrackOnMute,
             },
             videoCaptureDefaults: {
               resolution: getPreferredCameraResolution(),
+              frameRate: getPreferredCameraFrameRate(),
             },
             audioCaptureDefaults: {
               echoCancellation: true,

@@ -8,6 +8,7 @@ import {
 import { preferencesApi } from '@/services/preferencesApi';
 import {
   classifyMediaDeviceError,
+  getPreferredCameraFrameRate,
   getPreferredCameraResolution,
 } from '@/utils/mediaDevices';
 import { useMediaDevices } from './useMediaDevices';
@@ -137,6 +138,7 @@ export function usePreJoinMediaPreview() {
         const track = await createLocalVideoTrack({
           ...(deviceId ? { deviceId } : {}),
           resolution: getPreferredCameraResolution(),
+          frameRate: getPreferredCameraFrameRate(),
         });
         if (!mountedRef.current || opId !== videoOpCounterRef.current) {
           stopTrackSafely(track as unknown as { stop: () => void; mediaStreamTrack?: MediaStreamTrack });

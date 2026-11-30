@@ -110,6 +110,7 @@ export const MeetingRoomPage: React.FC = () => {
   const [isProcessingExit, setIsProcessingExit] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
+  const hasInitialSocketConnectedRef = useRef(false);
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const mobileDrawerCloseBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -247,6 +248,7 @@ export const MeetingRoomPage: React.FC = () => {
   }, [normalizedCode, validation.isValid, navigate]);
 
   useEffect(() => {
+    hasInitialSocketConnectedRef.current = false;
     void syncAuthoritativeState();
   }, [syncAuthoritativeState]);
 
@@ -381,8 +383,12 @@ export const MeetingRoomPage: React.FC = () => {
       if (!isMounted) return;
       setIsReconnecting(false);
       await subscribeToMeeting(socket, normalizedCode);
-      // Re-sync authoritative state on every connect/reconnect to guarantee zero missed events
-      await syncAuthoritativeState();
+      // Initial mount effect already fetches authoritative state; re-sync only on true reconnects
+      if (hasInitialSocketConnectedRef.current) {
+        await syncAuthoritativeState();
+      } else {
+        hasInitialSocketConnectedRef.current = true;
+      }
     });
 
     socket.on('disconnect', () => {

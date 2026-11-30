@@ -283,6 +283,33 @@ export function computeVideoGridLayout(participantCount: number): VideoGridLayou
   };
 }
 
+export interface AdaptiveMediaPublishProfile {
+  isMobile: boolean;
+  cameraFrameRate: {
+    ideal: number;
+    max: number;
+  };
+  videoEncoding: {
+    maxBitrate: number;
+    maxFramerate: number;
+  };
+  screenShareEncoding: {
+    maxBitrate: number;
+    maxFramerate: number;
+  };
+  degradationPreference: 'maintain-framerate';
+  videoCodec: 'vp8';
+  simulcast: true;
+  dtx: true;
+  red: true;
+  stopMicTrackOnMute: false;
+}
+
+export function isMobileClient(userAgent?: string): boolean {
+  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+}
+
 /**
  * Selects natural capture resolution based on client form factor so mobile
  * front cameras preserve head-to-shoulders framing instead of cropping to 16:9.
@@ -291,7 +318,42 @@ export function getPreferredCameraResolution(userAgent?: string): {
   width: number;
   height: number;
 } {
-  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
-  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-  return isMobile ? { width: 540, height: 720 } : { width: 1280, height: 720 };
+  return isMobileClient(userAgent) ? { width: 540, height: 720 } : { width: 1280, height: 720 };
+}
+
+/**
+ * Caps camera capture frame rate so weak mobile/laptop hardware avoids thermal
+ * throttling and leaves encoding headroom on long-distance uplinks.
+ */
+export function getPreferredCameraFrameRate(userAgent?: string): {
+  ideal: number;
+  max: number;
+} {
+  return isMobileClient(userAgent) ? { ideal: 24, max: 24 } : { ideal: 24, max: 30 };
+}
+
+/**
+ * Computes conservative long-distance WebRTC publishing defaults:
+ * - Maintains smooth motion (`maintain-framerate`) instead of freezing video under packet loss
+ * - Bounds primary bitrate + enables speech DTX/RED to survive long-distance cellular jitter
+ */
+export function getAdaptiveMediaPublishProfile(userAgent?: string): AdaptiveMediaPublishProfile {
+  const mobile = isMobileClient(userAgent);
+  return {
+    isMobile: mobile,
+    cameraFrameRate: getPreferredCameraFrameRate(userAgent),
+    videoEncoding: mobile
+      ? { maxBitrate: 700_000, maxFramerate: 24 }
+      : { maxBitrate: 950_000, maxFramerate: 24 },
+    screenShareEncoding: {
+      maxBitrate: 1_200_000,
+      maxFramerate: 15,
+    },
+    degradationPreference: 'maintain-framerate',
+    videoCodec: 'vp8',
+    simulcast: true,
+    dtx: true,
+    red: true,
+    stopMicTrackOnMute: false,
+  };
 }
