@@ -36,6 +36,8 @@ interface MergedTileRecord {
   videoTrack: ParticipantMediaState['videoTrack'];
 }
 
+const MAX_TILES_PER_PAGE = 12;
+
 export const VideoConferenceGrid: React.FC<VideoConferenceGridProps> = ({
   admittedParticipants,
   livekitParticipants,
@@ -93,7 +95,6 @@ export const VideoConferenceGrid: React.FC<VideoConferenceGridProps> = ({
   }, [admittedParticipants, livekitParticipants, currentUserId, isLiveKitConnected]);
 
   const [currentPage, setCurrentPage] = useState(0);
-  const MAX_TILES_PER_PAGE = 12;
 
   const totalPages = Math.ceil(mergedTiles.length / MAX_TILES_PER_PAGE) || 1;
   const safePage = Math.min(currentPage, Math.max(0, totalPages - 1));

@@ -111,4 +111,14 @@ describe('Task 9 Video, Panels & Whiteboard', () => {
     const src = readFileSync(join(root, 'src/pages/MeetingRoomPage.tsx'), 'utf8');
     assert.ok(!src.includes('animate-in'), 'No animate-in in MeetingRoomPage');
   });
+
+  it('VideoConferenceGrid declares MAX_TILES_PER_PAGE at module scope before useMemo hooks to prevent TDZ ReferenceError', () => {
+    const src = readFileSync(join(root, 'src/components/meeting/VideoConferenceGrid.tsx'), 'utf8');
+    const maxTilesIdx = src.indexOf('const MAX_TILES_PER_PAGE');
+    const componentIdx = src.indexOf('export const VideoConferenceGrid');
+    const useMemoIdx = src.indexOf('useMemo(');
+    assert.ok(maxTilesIdx !== -1, 'MAX_TILES_PER_PAGE must exist');
+    assert.ok(componentIdx !== -1 && maxTilesIdx < componentIdx, 'MAX_TILES_PER_PAGE must be declared at module scope before VideoConferenceGrid');
+    assert.ok(useMemoIdx !== -1 && maxTilesIdx < useMemoIdx, 'MAX_TILES_PER_PAGE must precede useMemo hooks');
+  });
 });
