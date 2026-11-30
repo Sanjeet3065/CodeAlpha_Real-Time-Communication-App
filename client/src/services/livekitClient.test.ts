@@ -305,4 +305,36 @@ describe('Phase 09 Frontend LiveKitRoomController Lifecycle & Resilience Suite',
     assert.strictEqual(controller.getSnapshot().errorCode, 'PARTICIPANT_REMOVED');
     assert.strictEqual(room.totalListenerCount(), 0);
   });
+
+  it('7. Maps DUPLICATE_IDENTITY to LIVEKIT_DUPLICATE_SESSION, ROOM_CLOSED to meeting_ended, and deduplicates identical media snapshots', async () => {
+    const mediaUpdates: number[] = [];
+    const room1 = new ControllableRoom();
+    const c1 = new LiveKitRoomController({
+      meetingCode: 'cly-abc-123',
+      fetchToken: async () => VALID_BUNDLE,
+      createRoom: () => room1,
+      onMediaChange: () => mediaUpdates.push(Date.now()),
+    });
+
+    await c1.connect();
+    const countAfterConnect = mediaUpdates.length;
+    // Duplicate TrackPublished / TrackSubscribed emit with unchanged room state should not spam React
+    room1.emit(RoomEvent.TrackPublished);
+    assert.strictEqual(mediaUpdates.length, countAfterConnect);
+
+    room1.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY);
+    assert.strictEqual(c1.getSnapshot().status, 'disconnected');
+    assert.strictEqual(c1.getSnapshot().errorCode, 'LIVEKIT_DUPLICATE_SESSION');
+
+    const room2 = new ControllableRoom();
+    const c2 = new LiveKitRoomController({
+      meetingCode: 'cly-abc-123',
+      fetchToken: async () => VALID_BUNDLE,
+      createRoom: () => room2,
+    });
+    await c2.connect();
+    room2.emit(RoomEvent.Disconnected, DisconnectReason.ROOM_CLOSED);
+    assert.strictEqual(c2.getSnapshot().status, 'meeting_ended');
+    assert.strictEqual(c2.getSnapshot().errorCode, 'LIVEKIT_MEETING_ENDED');
+  });
 });

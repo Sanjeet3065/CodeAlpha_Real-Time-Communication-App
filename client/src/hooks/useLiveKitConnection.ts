@@ -31,6 +31,7 @@ export function useLiveKitConnection({
   const controllerRef = useRef<LiveKitRoomController | null>(null);
   const verifyRef = useRef(onVerifyAuthoritativeState);
   const initialMediaRef = useRef(initialMedia);
+  const autoReconnectAttemptsRef = useRef(0);
 
   useEffect(() => {
     verifyRef.current = onVerifyAuthoritativeState;
@@ -75,6 +76,76 @@ export function useLiveKitConnection({
       void controller.dispose();
     };
   }, [meetingCode, enabled]);
+
+  // Reset bounded auto-reconnect attempts once LiveKit reaches connected state
+  useEffect(() => {
+    if (snapshot.status === 'connected') {
+      autoReconnectAttemptsRef.current = 0;
+    }
+  }, [snapshot.status]);
+
+  // Seamless network-drop recovery & browser 'online' handler (strictly skips terminal,
+  // duplicate-session, or user-initiated disconnects; re-verifies room state via controller)
+  useEffect(() => {
+    if (!enabled || snapshot.status !== 'disconnected') return;
+    if (snapshot.errorCode !== 'LIVEKIT_CONNECTION_FAILED') return;
+
+    const MAX_AUTO_RECONNECTS = 3;
+    const attempt = autoReconnectAttemptsRef.current;
+
+    const triggerReconnect = () => {
+      const controller = controllerRef.current;
+      if (!controller) return;
+      if (autoReconnectAttemptsRef.current >= MAX_AUTO_RECONNECTS) return;
+      autoReconnectAttemptsRef.current += 1;
+      void controller.reconnect();
+    };
+
+    const delayMs = 1_500 * Math.pow(2, attempt);
+    const timer =
+      attempt < MAX_AUTO_RECONNECTS &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+        ? setTimeout(triggerReconnect, delayMs)
+        : null;
+
+    const onOnline = () => {
+      if (autoReconnectAttemptsRef.current < MAX_AUTO_RECONNECTS) {
+        triggerReconnect();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+    }
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+      }
+    };
+  }, [enabled, snapshot.status, snapshot.errorCode]);
+
+  // Unlock browser autoplay audio on the very next interaction anywhere in the room
+  useEffect(() => {
+    if (!enabled || !media.audioPlaybackBlocked || typeof document === 'undefined') {
+      return;
+    }
+
+    const handleUserGesture = () => {
+      const controller = controllerRef.current;
+      if (controller) {
+        void controller.startAudioPlayback();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleUserGesture, { passive: true });
+    document.addEventListener('keydown', handleUserGesture, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', handleUserGesture);
+      document.removeEventListener('keydown', handleUserGesture);
+    };
+  }, [enabled, media.audioPlaybackBlocked]);
 
   const reconnect = useCallback(async () => {
     if (controllerRef.current) {

@@ -847,7 +847,7 @@ export class LiveKitRoomController {
         screenShares: [],
       });
 
-      if (reason === DisconnectReason.ROOM_DELETED) {
+      if (reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED) {
         this.isTerminal = true;
         this.updateSnapshot({
           status: 'meeting_ended',
@@ -870,6 +870,16 @@ export class LiveKitRoomController {
       }
 
       if (this.isTerminal) return;
+
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+        this.updateSnapshot({
+          status: 'disconnected',
+          remoteParticipantCount: 0,
+          errorCode: 'LIVEKIT_DUPLICATE_SESSION',
+          errorMessage: 'Disconnected because you joined this meeting from another tab or device.',
+        });
+        return;
+      }
 
       const isClientInitiated = reason === DisconnectReason.CLIENT_INITIATED;
       this.updateSnapshot({
@@ -970,6 +980,9 @@ export class LiveKitRoomController {
       }
 
       this.updateMediaSnapshot({ isTogglingMic: true, mediaError: null });
+      if (room.canPlaybackAudio === false && typeof room.startAudio === 'function') {
+        void room.startAudio().catch(() => undefined);
+      }
       const targetDeviceId = deviceId ?? (this.activeDeviceIds.audioinput || undefined);
 
       try {
@@ -1040,6 +1053,9 @@ export class LiveKitRoomController {
       }
 
       this.updateMediaSnapshot({ isTogglingCamera: true, mediaError: null });
+      if (room.canPlaybackAudio === false && typeof room.startAudio === 'function') {
+        void room.startAudio().catch(() => undefined);
+      }
       const targetDeviceId = deviceId ?? (this.activeDeviceIds.videoinput || undefined);
 
       try {
@@ -1476,6 +1492,7 @@ export class LiveKitRoomController {
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
+              channelCount: 1,
             },
           }) as unknown as LiveKitRoomLike);
 

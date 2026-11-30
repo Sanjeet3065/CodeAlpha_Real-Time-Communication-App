@@ -182,6 +182,7 @@ export function usePreJoinMediaPreview() {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          channelCount: 1,
         });
         if (!mountedRef.current || opId !== audioOpCounterRef.current) {
           stopTrackSafely(track as unknown as { stop: () => void; mediaStreamTrack?: MediaStreamTrack });

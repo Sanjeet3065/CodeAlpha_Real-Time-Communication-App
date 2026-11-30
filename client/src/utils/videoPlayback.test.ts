@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachMaintainVideoPlayback } from './videoPlayback.ts';
+import { attachMaintainAudioPlayback, attachMaintainVideoPlayback } from './videoPlayback.ts';
 import type { AttachableMediaTrack } from '../types/meeting.ts';
 
 function createMockVideoElement() {
@@ -80,5 +80,53 @@ describe('Video Playback Auto-Resume Utility', () => {
     assert.strictEqual(detached, 1);
     assert.strictEqual(el.srcObject, null);
     assert.strictEqual(el.listenerCount(), 0, 'Must detach all listeners cleanly on cleanup');
+  });
+
+  it('attaches audio track with auto-resume and invokes onPlaybackBlocked on NotAllowedError', async () => {
+    const el = createMockVideoElement();
+    let blockedCalls = 0;
+    let blockNextPlay = true;
+
+    const origPlay = el.play;
+    el.play = async () => {
+      if (blockNextPlay) {
+        const err = new Error('Autoplay prevented');
+        err.name = 'NotAllowedError';
+        throw err;
+      }
+      return origPlay();
+    };
+
+    const track: AttachableMediaTrack = {
+      sid: 'TR_AUD_1',
+      kind: 'audio',
+      attach(target?: HTMLMediaElement) {
+        if (target) {
+          target.srcObject = { id: 'audio-stream-1' } as unknown as MediaProvider;
+        }
+        return target ?? (el as unknown as HTMLMediaElement);
+      },
+      detach(target?: HTMLMediaElement) {
+        return target ?? (el as unknown as HTMLMediaElement);
+      },
+    };
+
+    const cleanup = attachMaintainAudioPlayback(track, el as unknown as HTMLAudioElement, {
+      onPlaybackBlocked: () => {
+        blockedCalls += 1;
+      },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.strictEqual(blockedCalls, 1);
+
+    blockNextPlay = false;
+    el.paused = true;
+    el.emit('canplay');
+    assert.strictEqual(el.paused, false);
+
+    cleanup();
+    assert.strictEqual(el.srcObject, null);
+    assert.strictEqual(el.listenerCount(), 0);
   });
 });

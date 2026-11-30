@@ -32,6 +32,7 @@ import { useMeetingFiles } from '@/hooks/useMeetingFiles';
 import { useWhiteboard } from '@/hooks/useWhiteboard';
 import { useLiveKitConnection } from '@/hooks/useLiveKitConnection';
 import { useMediaDevices } from '@/hooks/useMediaDevices';
+import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import {
   createRealtimeEventGuard,
   applyParticipantJoinedIdempotent,
@@ -334,6 +335,8 @@ export const MeetingRoomPage: React.FC = () => {
     initialMedia: resolvedInitialMedia ?? undefined,
     onVerifyAuthoritativeState: verifyAuthoritativeMembership,
   });
+
+  useScreenWakeLock(Boolean(normalizedCode && activeMeetingId && isAdmitted && !terminalState));
 
   const { devices, refreshDevices, setSelectedDeviceId } = useMediaDevices({
     initialAudioInputId: resolvedInitialMedia?.audioInputDeviceId,

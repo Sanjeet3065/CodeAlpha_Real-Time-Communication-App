@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Monitor, Maximize2, Minimize2, StopCircle } from 'lucide-react';
 import type { ScreenShareStreamInfo } from '@/types/meeting';
-import { attachMaintainVideoPlayback } from '@/utils/videoPlayback';
+import { attachMaintainAudioPlayback, attachMaintainVideoPlayback } from '@/utils/videoPlayback';
 
 interface ScreenShareViewProps {
   screenShare: ScreenShareStreamInfo;
@@ -44,22 +44,7 @@ export const ScreenShareView: React.FC<ScreenShareViewProps> = ({
     const audioTrack = screenShare.audioTrack;
     if (!audioEl || !audioTrack || screenShare.isLocal) return;
 
-    try {
-      audioTrack.attach(audioEl);
-      audioEl.play().catch(() => {
-        // Handled by room autoplay state
-      });
-    } catch {
-      // ignore attach error
-    }
-
-    return () => {
-      try {
-        audioTrack.detach(audioEl);
-      } catch {
-        // ignore detach error
-      }
-    };
+    return attachMaintainAudioPlayback(audioTrack, audioEl);
   }, [screenShare.audioTrack, screenShare.isLocal]);
 
   // Fullscreen toggle handler

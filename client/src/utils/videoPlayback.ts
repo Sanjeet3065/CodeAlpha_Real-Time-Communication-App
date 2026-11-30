@@ -1,6 +1,6 @@
 import type { AttachableMediaTrack } from '@/types/meeting';
 
-export interface PlayableVideoElementLike {
+export interface PlayableMediaElementLike {
   srcObject: unknown;
   paused: boolean;
   ended: boolean;
@@ -9,32 +9,44 @@ export interface PlayableVideoElementLike {
   removeEventListener(type: string, listener: () => void): void;
 }
 
+export interface MaintainMediaPlaybackOptions {
+  /** If true, defer auto-resume attempts while the browser tab is hidden. */
+  skipWhenDocumentHidden?: boolean;
+  /** Invoked when browser autoplay policy (NotAllowedError) rejects playback. */
+  onPlaybackBlocked?: () => void;
+}
+
 const MAX_AUTO_RESUME_ATTEMPTS = 4;
 
 /**
- * Attaches a LiveKit video track to a DOM `<video>` element and prevents mobile/desktop
- * browsers from leaving muted video playback stuck in a paused state after notifications,
- * audio-route changes, background tab switches, or layout adjustments.
+ * Attaches any LiveKit `<video>` or `<audio>` track to its DOM element and keeps
+ * playback active across browser stalls, notifications, audio-route switches, and
+ * background/foreground tab transitions.
  */
-export function attachMaintainVideoPlayback(
+export function attachMaintainMediaPlayback(
   track: AttachableMediaTrack,
-  element: HTMLVideoElement
+  element: HTMLMediaElement,
+  options: MaintainMediaPlaybackOptions = {}
 ): () => void {
+  const skipWhenHidden = options.skipWhenDocumentHidden ?? false;
   let disposed = false;
   let resumeAttempts = 0;
 
   const tryPlay = () => {
     if (disposed) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    const playable = element as unknown as PlayableVideoElementLike;
+    if (skipWhenHidden && typeof document !== 'undefined' && document.hidden) return;
+    const playable = element as unknown as PlayableMediaElementLike;
     if (playable.ended || !playable.srcObject) return;
     if (typeof playable.play !== 'function') return;
 
     try {
       const result = playable.play();
       if (result && typeof result.catch === 'function') {
-        void result.catch(() => {
-          // Ignore browser autoplay interruption when tab transitions
+        void result.catch((err: unknown) => {
+          const name = (err as { name?: string } | null)?.name;
+          if (name === 'NotAllowedError') {
+            options.onPlaybackBlocked?.();
+          }
         });
       }
     } catch {
@@ -54,7 +66,7 @@ export function attachMaintainVideoPlayback(
 
   const onUnexpectedPause = () => {
     if (disposed || resumeAttempts >= MAX_AUTO_RESUME_ATTEMPTS) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
+    if (skipWhenHidden && typeof document !== 'undefined' && document.hidden) return;
     if (element.ended || !element.srcObject) return;
     resumeAttempts += 1;
     if (typeof requestAnimationFrame === 'function') {
@@ -115,4 +127,30 @@ export function attachMaintainVideoPlayback(
     }
     element.srcObject = null;
   };
+}
+
+/**
+ * Video-specific wrapper: pauses auto-resume attempts while the browser tab is hidden
+ * and immediately resumes muted video when visible again.
+ */
+export function attachMaintainVideoPlayback(
+  track: AttachableMediaTrack,
+  element: HTMLVideoElement
+): () => void {
+  return attachMaintainMediaPlayback(track, element, { skipWhenDocumentHidden: true });
+}
+
+/**
+ * Audio-specific wrapper: keeps incoming participant and screen-share audio playing
+ * even across mobile notifications, screen lock/dimming, and Bluetooth route switches.
+ */
+export function attachMaintainAudioPlayback(
+  track: AttachableMediaTrack,
+  element: HTMLAudioElement,
+  options?: { onPlaybackBlocked?: () => void }
+): () => void {
+  return attachMaintainMediaPlayback(track, element, {
+    skipWhenDocumentHidden: false,
+    onPlaybackBlocked: options?.onPlaybackBlocked,
+  });
 }

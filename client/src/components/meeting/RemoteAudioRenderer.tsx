@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { isAudioOutputSelectionSupported } from '@/utils/mediaDevices';
+import { attachMaintainAudioPlayback } from '@/utils/videoPlayback';
 import type { AttachableMediaTrack, ParticipantMediaState } from '@/types/meeting';
 
 interface RemoteAudioTrackPlayerProps {
@@ -16,15 +17,7 @@ const RemoteAudioTrackPlayer: React.FC<RemoteAudioTrackPlayerProps> = React.memo
       const el = audioRef.current;
       if (!el) return;
 
-      track.attach(el);
-      return () => {
-        try {
-          track.detach(el);
-        } catch {
-          // ignore detach error during cleanup
-        }
-        el.srcObject = null;
-      };
+      return attachMaintainAudioPlayback(track, el);
     }, [track]);
 
     useEffect(() => {
@@ -35,9 +28,17 @@ const RemoteAudioTrackPlayer: React.FC<RemoteAudioTrackPlayerProps> = React.memo
         return;
       }
       if (typeof el.setSinkId === 'function') {
-        void el.setSinkId(audioOutputDeviceId).catch(() => {
-          // Gracefully ignore sink switch errors on restricted outputs
-        });
+        void el
+          .setSinkId(audioOutputDeviceId)
+          .then(() => {
+            if (el.paused && !el.ended && el.srcObject) {
+              return el.play().catch(() => undefined);
+            }
+            return undefined;
+          })
+          .catch(() => {
+            // Gracefully ignore sink switch errors on restricted outputs
+          });
       }
     }, [audioOutputDeviceId]);
 
