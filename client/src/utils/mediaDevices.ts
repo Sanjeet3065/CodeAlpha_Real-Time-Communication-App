@@ -285,6 +285,8 @@ export function computeVideoGridLayout(participantCount: number): VideoGridLayou
 
 export interface AdaptiveMediaPublishProfile {
   isMobile: boolean;
+  adaptiveStream: boolean;
+  subscriberAllowPause: boolean;
   cameraFrameRate: {
     ideal: number;
     max: number;
@@ -341,10 +343,14 @@ export function getAdaptiveMediaPublishProfile(userAgent?: string): AdaptiveMedi
   const mobile = isMobileClient(userAgent);
   return {
     isMobile: mobile,
+    // Disable client-side IntersectionObserver track pausing and SFU congestion pausing so
+    // video keeps playing smoothly via lower simulcast tiers (h90/h216/h360) instead of freezing
+    adaptiveStream: false,
+    subscriberAllowPause: false,
     cameraFrameRate: getPreferredCameraFrameRate(userAgent),
     videoEncoding: mobile
-      ? { maxBitrate: 700_000, maxFramerate: 24 }
-      : { maxBitrate: 950_000, maxFramerate: 24 },
+      ? { maxBitrate: 550_000, maxFramerate: 24 }
+      : { maxBitrate: 850_000, maxFramerate: 24 },
     screenShareEncoding: {
       maxBitrate: 1_200_000,
       maxFramerate: 15,

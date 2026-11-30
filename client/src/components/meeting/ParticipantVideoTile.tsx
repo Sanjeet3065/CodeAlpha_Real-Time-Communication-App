@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { AttachableMediaTrack, ParticipantRole } from '@/types/meeting';
 import { getInitialsFromName as getInitials } from '@/lib/utils';
+import { attachMaintainVideoPlayback } from '@/utils/videoPlayback';
 
 export interface ParticipantVideoTileProps {
   participantKey: string;
@@ -62,15 +63,7 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
       return;
     }
 
-    videoTrack.attach(el);
-    return () => {
-      try {
-        videoTrack.detach(el);
-      } catch {
-        // ignore detach error on unmounted element
-      }
-      el.srcObject = null;
-    };
+    return attachMaintainVideoPlayback(videoTrack, el);
   }, [videoTrack, isCameraEnabled]);
 
   const handleVideoDimensionChange = (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -124,6 +117,7 @@ const ParticipantVideoTileInner: React.FC<ParticipantVideoTileProps> = ({
           autoPlay
           playsInline
           muted
+          disablePictureInPicture
           onLoadedMetadata={handleVideoDimensionChange}
           onResize={handleVideoDimensionChange}
           className={`w-full h-full bg-[#111316] ${

@@ -75,10 +75,15 @@ export const VideoConferenceGrid: React.FC<VideoConferenceGridProps> = ({
       };
     });
 
-    // Place local participant first, followed by active speakers, hosts, then alphabetical
+    // Keep DOM order completely stable for <= 12 participants so speaking activity never
+    // reparents <video> elements (which causes mobile/desktop browsers to pause playback).
+    // When > 12 participants paginate, surface active speakers on page 1.
+    const shouldSortByActiveSpeaker = tiles.length > MAX_TILES_PER_PAGE;
     tiles.sort((a, b) => {
       if (a.isLocal !== b.isLocal) return a.isLocal ? -1 : 1;
-      if (a.isSpeaking !== b.isSpeaking) return a.isSpeaking ? -1 : 1;
+      if (shouldSortByActiveSpeaker && a.isSpeaking !== b.isSpeaking) {
+        return a.isSpeaking ? -1 : 1;
+      }
       if (a.role === 'host' && b.role !== 'host') return -1;
       if (b.role === 'host' && a.role !== 'host') return 1;
       return a.displayName.localeCompare(b.displayName);

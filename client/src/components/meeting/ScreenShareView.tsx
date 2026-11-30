@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Monitor, Maximize2, Minimize2, StopCircle } from 'lucide-react';
 import type { ScreenShareStreamInfo } from '@/types/meeting';
+import { attachMaintainVideoPlayback } from '@/utils/videoPlayback';
 
 interface ScreenShareViewProps {
   screenShare: ScreenShareStreamInfo;
@@ -28,25 +29,13 @@ export const ScreenShareView: React.FC<ScreenShareViewProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Attach / Detach Video Track
+  // Attach / Detach Video Track with auto-resume playback keeper
   useEffect(() => {
     const videoEl = videoRef.current;
     const track = screenShare.videoTrack;
     if (!videoEl || !track) return;
 
-    try {
-      track.attach(videoEl);
-    } catch {
-      // ignore attach error
-    }
-
-    return () => {
-      try {
-        track.detach(videoEl);
-      } catch {
-        // ignore detach error
-      }
-    };
+    return attachMaintainVideoPlayback(track, videoEl);
   }, [screenShare.videoTrack]);
 
   // Attach / Detach Remote Screen Audio Track (Never local to prevent acoustic loopback)
@@ -159,6 +148,7 @@ export const ScreenShareView: React.FC<ScreenShareViewProps> = ({
           autoPlay
           playsInline
           muted // Local display does not play audio through video element
+          disablePictureInPicture
           className="max-w-full max-h-full object-contain rounded-lg shadow-inner bg-black"
         />
       </div>

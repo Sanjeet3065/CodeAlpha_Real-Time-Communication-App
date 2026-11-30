@@ -147,20 +147,24 @@ describe('Phase 10 Media Devices, Error Classification & Grid Layout Utilities',
 
     const mobileProfile = getAdaptiveMediaPublishProfile(mobileUa);
     assert.strictEqual(mobileProfile.isMobile, true);
+    assert.strictEqual(mobileProfile.adaptiveStream, false);
+    assert.strictEqual(mobileProfile.subscriberAllowPause, false);
     assert.strictEqual(mobileProfile.degradationPreference, 'maintain-framerate');
     assert.strictEqual(mobileProfile.videoCodec, 'vp8');
     assert.strictEqual(mobileProfile.simulcast, true);
     assert.strictEqual(mobileProfile.dtx, true);
     assert.strictEqual(mobileProfile.red, true);
-    assert.strictEqual(mobileProfile.videoEncoding.maxBitrate, 700_000);
+    assert.strictEqual(mobileProfile.videoEncoding.maxBitrate, 550_000);
     assert.strictEqual(mobileProfile.videoEncoding.maxFramerate, 24);
     assert.deepStrictEqual(getPreferredCameraResolution(mobileUa), { width: 540, height: 720 });
     assert.deepStrictEqual(getPreferredCameraFrameRate(mobileUa), { ideal: 24, max: 24 });
 
     const desktopProfile = getAdaptiveMediaPublishProfile(desktopUa);
     assert.strictEqual(desktopProfile.isMobile, false);
+    assert.strictEqual(desktopProfile.adaptiveStream, false);
+    assert.strictEqual(desktopProfile.subscriberAllowPause, false);
     assert.strictEqual(desktopProfile.degradationPreference, 'maintain-framerate');
-    assert.strictEqual(desktopProfile.videoEncoding.maxBitrate, 950_000);
+    assert.strictEqual(desktopProfile.videoEncoding.maxBitrate, 850_000);
     assert.strictEqual(desktopProfile.videoEncoding.maxFramerate, 24);
     assert.strictEqual(desktopProfile.screenShareEncoding.maxFramerate, 15);
     assert.deepStrictEqual(getPreferredCameraResolution(desktopUa), { width: 1280, height: 720 });

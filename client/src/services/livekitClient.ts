@@ -73,7 +73,15 @@ export interface LiveKitRoomLike {
   localParticipant?: LiveKitLocalParticipantLike;
   activeSpeakers?: LiveKitParticipantLike[];
   canPlaybackAudio?: boolean;
-  connect(url: string, token: string): Promise<void>;
+  connect(
+    url: string,
+    token: string,
+    options?: {
+      autoSubscribe?: boolean;
+      subscriberAllowPause?: boolean;
+      maxRetries?: number;
+    }
+  ): Promise<void>;
   disconnect(stopTracks?: boolean): Promise<void>;
   startAudio?: () => Promise<void>;
   switchActiveDevice?: (
@@ -364,8 +372,81 @@ export class LiveKitRoomController {
     this.options.onStateChange?.(this.getSnapshot());
   }
 
+  private areMediaSnapshotsEquivalent(a: LiveKitMediaSnapshot, b: LiveKitMediaSnapshot): boolean {
+    if (
+      a.localMicEnabled !== b.localMicEnabled ||
+      a.localCameraEnabled !== b.localCameraEnabled ||
+      a.localScreenShareEnabled !== b.localScreenShareEnabled ||
+      a.localMicPublished !== b.localMicPublished ||
+      a.localCameraPublished !== b.localCameraPublished ||
+      a.localScreenSharePublished !== b.localScreenSharePublished ||
+      a.isTogglingMic !== b.isTogglingMic ||
+      a.isTogglingCamera !== b.isTogglingCamera ||
+      a.isTogglingScreenShare !== b.isTogglingScreenShare ||
+      a.isSwitchingDevice !== b.isSwitchingDevice ||
+      a.audioPlaybackBlocked !== b.audioPlaybackBlocked ||
+      a.mediaError !== b.mediaError ||
+      a.mediaNotice !== b.mediaNotice ||
+      a.screenShareError !== b.screenShareError ||
+      a.activeSpeakerIdentities.length !== b.activeSpeakerIdentities.length ||
+      a.participants.length !== b.participants.length ||
+      a.screenShares.length !== b.screenShares.length
+    ) {
+      return false;
+    }
+
+    for (let i = 0; i < a.activeSpeakerIdentities.length; i++) {
+      if (a.activeSpeakerIdentities[i] !== b.activeSpeakerIdentities[i]) return false;
+    }
+
+    for (let i = 0; i < a.participants.length; i++) {
+      const pa = a.participants[i];
+      const pb = b.participants[i];
+      if (
+        pa.identity !== pb.identity ||
+        pa.userId !== pb.userId ||
+        pa.name !== pb.name ||
+        pa.isLocal !== pb.isLocal ||
+        pa.isSpeaking !== pb.isSpeaking ||
+        pa.isMicEnabled !== pb.isMicEnabled ||
+        pa.isCameraEnabled !== pb.isCameraEnabled ||
+        pa.isScreenSharing !== pb.isScreenSharing ||
+        pa.hasAudioTrack !== pb.hasAudioTrack ||
+        pa.hasVideoTrack !== pb.hasVideoTrack ||
+        pa.videoTrack !== pb.videoTrack ||
+        pa.audioTrack !== pb.audioTrack ||
+        pa.screenShareTrack !== pb.screenShareTrack ||
+        pa.screenShareAudioTrack !== pb.screenShareAudioTrack
+      ) {
+        return false;
+      }
+    }
+
+    for (let i = 0; i < a.screenShares.length; i++) {
+      const sa = a.screenShares[i];
+      const sb = b.screenShares[i];
+      if (
+        sa.participantIdentity !== sb.participantIdentity ||
+        sa.userId !== sb.userId ||
+        sa.displayName !== sb.displayName ||
+        sa.isLocal !== sb.isLocal ||
+        sa.videoTrack !== sb.videoTrack ||
+        sa.audioTrack !== sb.audioTrack
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   private updateMediaSnapshot(patch: Partial<LiveKitMediaSnapshot>): void {
-    this.mediaSnapshot = { ...this.mediaSnapshot, ...patch };
+    const prev = this.mediaSnapshot;
+    const next = { ...prev, ...patch };
+    if (this.areMediaSnapshotsEquivalent(prev, next)) {
+      return;
+    }
+    this.mediaSnapshot = next;
     this.options.onMediaChange?.(this.getMediaSnapshot());
   }
 
@@ -1370,7 +1451,7 @@ export class LiveKitRoomController {
       const room = this.options.createRoom
         ? this.options.createRoom()
         : (new Room({
-            adaptiveStream: { pauseVideoInBackground: true },
+            adaptiveStream: mediaProfile.adaptiveStream,
             dynacast: true,
             publishDefaults: {
               videoCodec: mediaProfile.videoCodec,
@@ -1402,7 +1483,11 @@ export class LiveKitRoomController {
       this.attachRoomListeners(room, attemptId);
 
       // Token exists only in this transient call stack — never persisted to Web Storage
-      await room.connect(targetUrl, bundle.token);
+      await room.connect(targetUrl, bundle.token, {
+        autoSubscribe: true,
+        subscriberAllowPause: mediaProfile.subscriberAllowPause,
+        maxRetries: 4,
+      });
 
       if (this.isDisposed || this.isTerminal || attemptId !== this.attemptCounter) {
         this.detachListeners(room);
