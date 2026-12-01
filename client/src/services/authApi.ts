@@ -98,6 +98,19 @@ export const authStorage = {
   setPersistSession: (persist: boolean): void => {
     persistRefreshAcrossSessions = persist;
   },
+  isSessionPersistent: (): boolean => {
+    try {
+      if (typeof window !== 'undefined') {
+        const hasSessionOnly =
+          Boolean(window.sessionStorage?.getItem(REFRESH_TOKEN_STORAGE_KEY)) ||
+          Boolean(window.sessionStorage?.getItem(ACCESS_TOKEN_STORAGE_KEY));
+        if (hasSessionOnly) return false;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return persistRefreshAcrossSessions;
+  },
 };
 
 export class ApiError extends Error {
@@ -372,7 +385,9 @@ export const authApi = {
     return (payload?.data ?? payload) as User;
   },
 
-  async updateEmail(data: UpdateEmailData): Promise<{ user: User; accessToken: string }> {
+  async updateEmail(
+    data: UpdateEmailData
+  ): Promise<{ user: User; accessToken: string; refreshToken?: string }> {
     const res = await fetchWithAuth(`${API_BASE_URL}/users/me/email`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -381,14 +396,23 @@ export const authApi = {
       throw await parseErrorResponse(res);
     }
     const payload = await res.json();
-    const result = (payload?.data ?? payload) as { user: User; accessToken: string };
+    const result = (payload?.data ?? payload) as {
+      user: User;
+      accessToken: string;
+      refreshToken?: string;
+    };
     if (result?.accessToken) {
       authStorage.setAccessToken(result.accessToken);
+    }
+    if (result?.refreshToken) {
+      authStorage.setRefreshToken(result.refreshToken);
     }
     return result;
   },
 
-  async updatePassword(data: UpdatePasswordData): Promise<{ user: User; accessToken: string }> {
+  async updatePassword(
+    data: UpdatePasswordData
+  ): Promise<{ user: User; accessToken: string; refreshToken?: string }> {
     const res = await fetchWithAuth(`${API_BASE_URL}/users/me/password`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -397,9 +421,16 @@ export const authApi = {
       throw await parseErrorResponse(res);
     }
     const payload = await res.json();
-    const result = (payload?.data ?? payload) as { user: User; accessToken: string };
+    const result = (payload?.data ?? payload) as {
+      user: User;
+      accessToken: string;
+      refreshToken?: string;
+    };
     if (result?.accessToken) {
       authStorage.setAccessToken(result.accessToken);
+    }
+    if (result?.refreshToken) {
+      authStorage.setRefreshToken(result.refreshToken);
     }
     return result;
   },

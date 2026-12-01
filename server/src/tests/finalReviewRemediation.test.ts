@@ -531,7 +531,11 @@ describe('Final Code Review Remediation Regression Suite', () => {
         } as unknown as Response;
 
         await getMeetingInvitationHandler(
-          { id: 'req-sched-1', params: { meetingCode: 'cly-env-123' } } as unknown as Request,
+          {
+            id: 'req-sched-1',
+            params: { meetingCode: 'cly-env-123' },
+            user: { sub: 'sched-user-1' },
+          } as unknown as Request,
           schedRes
         );
         assert.strictEqual(schedBody.status, 200);

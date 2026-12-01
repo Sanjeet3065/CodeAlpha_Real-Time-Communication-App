@@ -46,6 +46,7 @@ import {
   sendSocketWhiteboardPresentation,
 } from '@/services/meetingSocket';
 import { isAudioOutputSelectionSupported } from '@/utils/mediaDevices';
+import { playNotificationChime } from '@/utils/notificationChime';
 import { ApiError } from '@/services/authApi';
 import type {
   MeetingParticipantInfo,
@@ -91,6 +92,27 @@ export const MeetingRoomPage: React.FC = () => {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isReactionsOpen, setIsReactionsOpen] = useState(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
+  const isWhiteboardOpenRef = useRef(isWhiteboardOpen);
+  isWhiteboardOpenRef.current = isWhiteboardOpen;
+  const [isDesktopLayout, setIsDesktopLayout] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(min-width: 1024px)');
+      setIsDesktopLayout(mql.matches);
+      const onChange = (e: MediaQueryListEvent) => setIsDesktopLayout(e.matches);
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', onChange);
+        return () => mql.removeEventListener('change', onChange);
+      }
+    }
+    const onResize = () => setIsDesktopLayout(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [activeSocket, setActiveSocket] = useState<Socket | null>(null);
 
   const [waitingLoading, setWaitingLoading] = useState(false);
@@ -114,6 +136,8 @@ export const MeetingRoomPage: React.FC = () => {
   const hasInitialSocketConnectedRef = useRef(false);
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const mobileDrawerCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const participantsRef = useRef<MeetingParticipantInfo[]>([]);
+  const selfUserIdRef = useRef<string | undefined>(undefined);
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setActionToast({ type, text });
@@ -169,13 +193,11 @@ export const MeetingRoomPage: React.FC = () => {
       }
       if (e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        setIsWhiteboardOpen((prev) => {
-          const next = !prev;
-          if (socketRef.current && normalizedCode) {
-            void sendSocketWhiteboardPresentation(socketRef.current, normalizedCode, next);
-          }
-          return next;
-        });
+        const next = !isWhiteboardOpenRef.current;
+        setIsWhiteboardOpen(next);
+        if (socketRef.current && normalizedCode) {
+          void sendSocketWhiteboardPresentation(socketRef.current, normalizedCode, next);
+        }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -373,6 +395,9 @@ export const MeetingRoomPage: React.FC = () => {
     }
   }, [media.micPermission, media.cameraPermission, refreshDevices]);
 
+  participantsRef.current = participants;
+  selfUserIdRef.current = self?.userId;
+
   // Real-time Socket.IO subscription & event listeners
   useEffect(() => {
     if (!normalizedCode || !activeMeetingId || terminalState) return;
@@ -410,6 +435,13 @@ export const MeetingRoomPage: React.FC = () => {
         activeParticipantCount: number;
       }) => {
         if (!isMounted || !eventGuard.shouldProcess(payload.eventId)) return;
+        const isSelfJoin = payload.participant.userId === selfUserIdRef.current;
+        const alreadyPresent = participantsRef.current.some(
+          (p) => p.userId === payload.participant.userId
+        );
+        if (!isSelfJoin && !alreadyPresent) {
+          playNotificationChime('join', selfUserIdRef.current);
+        }
         setParticipants((prev) => applyParticipantJoinedIdempotent(prev, payload.participant));
         setMeeting((prev) =>
           prev ? { ...prev, activeParticipantCount: payload.activeParticipantCount } : prev
@@ -421,6 +453,11 @@ export const MeetingRoomPage: React.FC = () => {
       'meeting:participant-left',
       (payload: { userId: string; activeParticipantCount: number; newHostId?: string }) => {
         if (!isMounted) return;
+        const isSelfLeave = payload.userId === selfUserIdRef.current;
+        const wasPresent = participantsRef.current.some((p) => p.userId === payload.userId);
+        if (!isSelfLeave && wasPresent) {
+          playNotificationChime('leave', selfUserIdRef.current);
+        }
         setParticipants((prev) => prev.filter((p) => p.userId !== payload.userId));
         setMeeting((prev) =>
           prev
@@ -535,10 +572,9 @@ export const MeetingRoomPage: React.FC = () => {
     meeting && (isHost || (currentRole === 'co-host' && meeting.settings.allowCoHostLock))
   );
 
-  const isChatOpen =
-    (typeof window !== 'undefined' && window.innerWidth >= 1024
-      ? activeSideTab === 'chat'
-      : isMobileDrawerOpen && activeSideTab === 'chat');
+  const isChatOpen = isDesktopLayout
+    ? activeSideTab === 'chat'
+    : isMobileDrawerOpen && activeSideTab === 'chat';
 
   const chat = useMeetingChat({
     meetingCode: normalizedCode,
@@ -791,8 +827,8 @@ export const MeetingRoomPage: React.FC = () => {
     if (!normalizedCode) return;
     setIsProcessingExit(true);
     try {
-      await disconnectLiveKit('meeting_ended');
       await meetingApi.endMeeting(normalizedCode);
+      await disconnectLiveKit('meeting_ended');
       setTerminalState({
         type: 'ended',
         message: 'You ended this meeting for all participants.',
@@ -848,7 +884,7 @@ export const MeetingRoomPage: React.FC = () => {
       <div
         role="tablist"
         aria-label="Room management sections"
-        className="flex items-center border-b border-white/10 px-2 pt-2.5 gap-0.5 shrink-0"
+        className="flex items-center border-b border-white/10 px-2 pt-2.5 gap-0.5 shrink-0 overflow-x-auto cly-scrollbar"
       >
         <button
           type="button"
@@ -856,7 +892,7 @@ export const MeetingRoomPage: React.FC = () => {
           data-tab="participants"
           aria-selected={activeSideTab === 'participants'}
           onClick={() => setActiveSideTab('participants')}
-          className={`flex-1 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
+          className={`flex-1 shrink-0 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
             activeSideTab === 'participants'
               ? 'border-[#5FA399] text-white'
               : 'border-transparent text-slate-300 hover:text-white'
@@ -873,7 +909,7 @@ export const MeetingRoomPage: React.FC = () => {
             data-tab="waiting"
             aria-selected={activeSideTab === 'waiting'}
             onClick={() => setActiveSideTab('waiting')}
-            className={`flex-1 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
+            className={`flex-1 shrink-0 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
               activeSideTab === 'waiting'
                 ? 'border-[#5FA399] text-white'
                 : 'border-transparent text-slate-300 hover:text-white'
@@ -891,7 +927,7 @@ export const MeetingRoomPage: React.FC = () => {
           data-tab="chat"
           aria-selected={activeSideTab === 'chat'}
           onClick={() => setActiveSideTab('chat')}
-          className={`relative flex-1 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
+          className={`relative flex-1 shrink-0 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
             activeSideTab === 'chat'
               ? 'border-[#5FA399] text-white'
               : 'border-transparent text-slate-300 hover:text-white'
@@ -917,7 +953,7 @@ export const MeetingRoomPage: React.FC = () => {
             data-tab="files"
             aria-selected={activeSideTab === 'files'}
             onClick={() => setActiveSideTab('files')}
-            className={`relative flex-1 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
+            className={`relative flex-1 shrink-0 pb-2.5 px-1.5 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] rounded-t ${
               activeSideTab === 'files'
                 ? 'border-[#5FA399] text-white'
                 : 'border-transparent text-slate-300 hover:text-white'
@@ -1012,7 +1048,7 @@ export const MeetingRoomPage: React.FC = () => {
         isReconnecting={isReconnecting}
         onToggleMobileSidebar={(tab) => {
           setActiveSideTab(tab);
-          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          if (!isDesktopLayout) {
             setIsMobileDrawerOpen(true);
           }
         }}
@@ -1213,12 +1249,12 @@ export const MeetingRoomPage: React.FC = () => {
         waitingCount={waitingList.length}
         isChatOpen={
           activeSideTab === 'chat' &&
-          (isMobileDrawerOpen || (typeof window !== 'undefined' && window.innerWidth >= 1024))
+          (isMobileDrawerOpen || isDesktopLayout)
         }
         unreadChatCount={chat.unreadCount}
         isReactionsOpen={isReactionsOpen}
         onToggleChat={() => {
-          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          if (!isDesktopLayout) {
             if (isMobileDrawerOpen && activeSideTab === 'chat') {
               setIsMobileDrawerOpen(false);
             } else {
@@ -1232,13 +1268,13 @@ export const MeetingRoomPage: React.FC = () => {
         isFilesOpen={
           isFileSharingEnabled &&
           activeSideTab === 'files' &&
-          (isMobileDrawerOpen || (typeof window !== 'undefined' && window.innerWidth >= 1024))
+          (isMobileDrawerOpen || isDesktopLayout)
         }
         filesCount={isFileSharingEnabled ? files.files.length : 0}
         onToggleFiles={
           isFileSharingEnabled
             ? () => {
-                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                if (!isDesktopLayout) {
                   if (isMobileDrawerOpen && activeSideTab === 'files') {
                     setIsMobileDrawerOpen(false);
                   } else {

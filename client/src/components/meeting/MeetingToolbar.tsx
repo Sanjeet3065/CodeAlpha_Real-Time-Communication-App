@@ -111,6 +111,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
 }) => {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const reactionsTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isMoreMenuOpen) return;
@@ -137,7 +138,8 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
       aria-label="Meeting controls"
       className="shrink-0 relative z-30 px-2 sm:px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-[#111316] border-t border-white/10"
     >
-      <div className="max-w-7xl mx-auto flex flex-nowrap items-center justify-between sm:justify-center gap-1 sm:gap-1.5">
+      <div className="max-w-7xl mx-auto overflow-x-auto cly-scrollbar">
+        <div className="w-max min-w-full flex flex-nowrap items-center justify-between sm:justify-center gap-1 sm:gap-1.5">
         {/* Microphone Mute / Unmute */}
         <button
           type="button"
@@ -160,7 +162,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           ) : (
             <MicOff className="w-4 h-4 text-[#D46A6A]" aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">{isMicEnabled ? 'Mute' : 'Unmute'}</span>
+          <span className="hidden lg:inline">{isMicEnabled ? 'Mute' : 'Unmute'}</span>
         </button>
 
         {/* Camera On / Off */}
@@ -185,11 +187,12 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           ) : (
             <VideoOff className="w-4 h-4 text-[#D46A6A]" aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">{isCameraEnabled ? 'Stop Video' : 'Start Video'}</span>
+          <span className="hidden lg:inline">{isCameraEnabled ? 'Stop Video' : 'Start Video'}</span>
         </button>
 
         {/* Phase 12 — Emoji Reactions Trigger (Visible on phone & desktop; Picker mounts at footer level) */}
         <button
+          ref={reactionsTriggerRef}
           type="button"
           data-control="trigger-reactions"
           aria-label="Send reaction"
@@ -203,7 +206,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           }`}
         >
           <Smile className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-          <span className="hidden sm:inline">React</span>
+          <span className="hidden lg:inline">React</span>
         </button>
 
         {/* Audio / Video Devices (Visible on phone & desktop) */}
@@ -233,7 +236,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           title={isScreenSharing ? 'Stop sharing screen' : 'Share screen'}
           disabled={!isLiveKitConnected || isTogglingScreenShare}
           onClick={onToggleScreenShare}
-          className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 disabled:cursor-not-allowed ${
+          className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 disabled:cursor-not-allowed ${
             isScreenSharing
               ? 'bg-[#2F6F68] border-[#5FA399]/40 text-white hover:bg-[#255A54]'
               : 'bg-[#1C1F24] border-white/15 text-white hover:bg-[#2B3038]'
@@ -246,10 +249,10 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           ) : (
             <Monitor className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
           )}
-          <span>{isScreenSharing ? 'Stop' : 'Share'}</span>
+          <span className="hidden lg:inline">{isScreenSharing ? 'Stop' : 'Share'}</span>
         </button>
 
-        {/* Phase 14 — Whiteboard Toggle Button (Host only on tablet/desktop; never shown on phone) */}
+        {/* Phase 14 — Whiteboard Toggle Button (Desktop & Tablet directly; Phone via More menu) */}
         {isHost && onToggleWhiteboard && (
           <button
             type="button"
@@ -265,7 +268,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             }`}
           >
             <PenTool className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-            <span>Board</span>
+            <span className="hidden lg:inline">Board</span>
           </button>
         )}
 
@@ -284,7 +287,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           }`}
         >
           <MessageSquare className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-          <span className="hidden sm:inline">Chat</span>
+          <span className="hidden lg:inline">Chat</span>
           {!isChatOpen && unreadChatCount > 0 && (
             <span
               data-badge="unread-chat"
@@ -311,7 +314,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             }`}
           >
             <FolderDown className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-            <span>Files</span>
+            <span className="hidden lg:inline">Files</span>
             {filesCount > 0 && (
               <span
                 data-badge="files-count"
@@ -365,6 +368,25 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
                 </span>
                 {isScreenSharing && <span className="w-2 h-2 rounded-full bg-[#2F6F68]" />}
               </button>
+
+              {isHost && onToggleWhiteboard && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-control="mobile-whiteboard"
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    onToggleWhiteboard();
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-medium hover:bg-white/10 transition-colors text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <PenTool className="w-4 h-4 text-[#5FA399]" />
+                    <span>{isWhiteboardOpen ? 'Close Whiteboard' : 'Whiteboard'}</span>
+                  </span>
+                  {isWhiteboardOpen && <span className="w-2 h-2 rounded-full bg-[#2F6F68]" />}
+                </button>
+              )}
 
               {onToggleFiles && (
                 <button
@@ -494,10 +516,12 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
         <button
           type="button"
           onClick={onOpenMobileParticipants}
-          className="hidden sm:inline-flex lg:hidden items-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+          title={`People (${participantCount})`}
+          aria-label={`People (${participantCount})`}
+          className="hidden sm:inline-flex lg:hidden items-center gap-1 px-2.5 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
         >
           <Users className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
-          <span>People ({participantCount})</span>
+          <span>{participantCount}</span>
         </button>
 
         {/* Mobile Waiting Room Drawer Trigger (Tablet only) */}
@@ -505,10 +529,12 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenMobileWaiting}
-            className="hidden sm:inline-flex lg:hidden items-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+            title={`Waiting (${waitingCount})`}
+            aria-label={`Waiting room (${waitingCount})`}
+            className="hidden sm:inline-flex lg:hidden items-center gap-1 px-2.5 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
           >
             <Clock className="w-4 h-4 text-amber-300" aria-hidden="true" />
-            <span>Waiting ({waitingCount})</span>
+            <span>{waitingCount}</span>
           </button>
         )}
 
@@ -519,7 +545,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             onClick={onOpenRoomSettings}
             title="Host room settings"
             aria-label="Host room settings"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-[#1C1F24] hover:bg-[#2B3038] border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5FA399]"
           >
             <Settings className="w-4 h-4 text-[#5FA399]" aria-hidden="true" />
             <span className="hidden xl:inline">Settings</span>
@@ -536,7 +562,7 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
           className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/10 text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-white/40"
         >
           <LogOut className="w-4 h-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Leave</span>
+          <span className="hidden lg:inline">Leave</span>
         </button>
 
         {/* Host End Meeting for All */}
@@ -550,15 +576,17 @@ export const MeetingToolbar: React.FC<MeetingToolbarProps> = ({
             className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 min-w-[36px] sm:min-w-[40px] min-h-[40px] rounded-lg text-xs font-semibold bg-[#C24D4D] hover:bg-[#A63D3D] text-white transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#C24D4D]"
           >
             <PhoneOff className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden sm:inline">End<span className="hidden xl:inline"> for All</span></span>
+            <span className="hidden lg:inline">End<span className="hidden xl:inline"> for All</span></span>
           </button>
         )}
+        </div>
       </div>
 
       <ReactionPicker
         isOpen={isReactionsOpen}
         onClose={onToggleReactions}
         onSelectReaction={onSelectReaction}
+        triggerRef={reactionsTriggerRef}
       />
     </footer>
   );

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { schedulingService } from '../services/scheduling.service.js';
+import { UnauthorizedError } from '../utils/errors.js';
 import type {
   ScheduleMeetingInput,
   UpdateScheduledMeetingInput,
@@ -9,6 +10,14 @@ import type {
   MeetingHistoryQuery,
   DeleteMeetingHistoryBatchInput,
 } from '../schemas/meeting.schema.js';
+
+function requireUserId(req: Request): string {
+  const userId = req.user?.sub;
+  if (!userId) {
+    throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
+  }
+  return userId;
+}
 
 function sendSchedulingSuccess<T>(
   req: Request,
@@ -28,7 +37,7 @@ function sendSchedulingSuccess<T>(
 }
 
 export async function scheduleMeetingHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const input = req.body as ScheduleMeetingInput;
 
   const meeting = await schedulingService.scheduleMeeting(userId, input);
@@ -37,7 +46,7 @@ export async function scheduleMeetingHandler(req: Request, res: Response): Promi
 }
 
 export async function getScheduledMeetingHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
 
   const meeting = await schedulingService.getScheduledMeeting(userId, meetingId);
@@ -46,7 +55,7 @@ export async function getScheduledMeetingHandler(req: Request, res: Response): P
 }
 
 export async function updateScheduledMeetingHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
   const input = req.body as UpdateScheduledMeetingInput;
 
@@ -56,7 +65,7 @@ export async function updateScheduledMeetingHandler(req: Request, res: Response)
 }
 
 export async function rescheduleMeetingHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
   const input = req.body as RescheduleMeetingInput;
 
@@ -66,7 +75,7 @@ export async function rescheduleMeetingHandler(req: Request, res: Response): Pro
 }
 
 export async function cancelMeetingHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
   const input = req.body as CancelMeetingInput;
 
@@ -76,7 +85,7 @@ export async function cancelMeetingHandler(req: Request, res: Response): Promise
 }
 
 export async function listUpcomingMeetingsHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const query = (req.query as unknown) as ListScheduledMeetingsQuery;
 
   const result = await schedulingService.listUpcomingScheduledMeetings(userId, query);
@@ -85,7 +94,7 @@ export async function listUpcomingMeetingsHandler(req: Request, res: Response): 
 }
 
 export async function listMeetingHistoryHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const query = (req.query as unknown) as MeetingHistoryQuery;
 
   const result = await schedulingService.listMeetingHistory(userId, query);
@@ -94,7 +103,7 @@ export async function listMeetingHistoryHandler(req: Request, res: Response): Pr
 }
 
 export async function getMeetingHistoryDetailsHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
 
   const result = await schedulingService.getMeetingHistoryDetails(userId, meetingId);
@@ -103,7 +112,7 @@ export async function getMeetingHistoryDetailsHandler(req: Request, res: Respons
 }
 
 export async function deleteMeetingHistoryEntryHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingId } = req.params;
 
   const result = await schedulingService.deleteMeetingHistoryEntry(userId, meetingId);
@@ -112,7 +121,7 @@ export async function deleteMeetingHistoryEntryHandler(req: Request, res: Respon
 }
 
 export async function deleteMeetingHistoryBatchHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const input = req.body as DeleteMeetingHistoryBatchInput;
 
   const result = await schedulingService.deleteMeetingHistoryEntries(userId, input.meetingIds);
@@ -121,7 +130,7 @@ export async function deleteMeetingHistoryBatchHandler(req: Request, res: Respon
 }
 
 export async function getMeetingInvitationHandler(req: Request, res: Response): Promise<void> {
-  const userId = req.user!.sub;
+  const userId = requireUserId(req);
   const { meetingCode } = req.params;
 
   const result = await schedulingService.generateInvitation(meetingCode, userId);

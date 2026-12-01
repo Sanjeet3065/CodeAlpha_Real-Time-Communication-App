@@ -67,6 +67,7 @@ export function usePreJoinMediaPreview() {
   const [isBusyCamera, setIsBusyCamera] = useState(false);
   const [videoTrack, setVideoTrack] = useState<LocalVideoTrack | null>(null);
   const [audioAvailable, setAudioAvailable] = useState(false);
+  const [micTrackVersion, setMicTrackVersion] = useState(0);
 
   const videoTrackRef = useRef<LocalVideoTrack | null>(null);
   const audioTrackRef = useRef<LocalAudioTrack | null>(null);
@@ -189,6 +190,7 @@ export function usePreJoinMediaPreview() {
           return false;
         }
         audioTrackRef.current = track;
+        setMicTrackVersion((v) => v + 1);
         setMicEnabled(true);
         setAudioAvailable(true);
         setMicPermission('granted');
@@ -383,7 +385,7 @@ export function usePreJoinMediaPreview() {
       analyserRef.current = null;
       setMicLevel(0);
     };
-  }, [micEnabled]);
+  }, [micEnabled, micTrackVersion]);
 
   /** Select the speaker (audio output) device by deviceId. */
   const selectSpeakerDevice = useCallback(

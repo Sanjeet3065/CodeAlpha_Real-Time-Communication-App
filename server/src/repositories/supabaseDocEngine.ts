@@ -544,6 +544,29 @@ export function applyUpdate(
     }
   }
 
+  if (update.$pull) {
+    for (const [k, pullSpec] of Object.entries(update.$pull)) {
+      const existingArr = getByPath(base, k);
+      if (Array.isArray(existingArr)) {
+        const matchesPull = (item: unknown): boolean => {
+          if (isPlainObject(pullSpec)) {
+            const keys = Object.keys(pullSpec);
+            if (keys.some((key) => key.startsWith('$'))) {
+              return matchCondition(item, pullSpec);
+            }
+            return isPlainObject(item) ? matchesFilter(item, pullSpec) : valuesEqual(item, pullSpec);
+          }
+          return valuesEqual(item, pullSpec);
+        };
+        setByPath(
+          base,
+          k,
+          existingArr.filter((item) => !matchesPull(item))
+        );
+      }
+    }
+  }
+
   if (!base.createdAt) base.createdAt = now;
   base.updatedAt = now;
   return base;

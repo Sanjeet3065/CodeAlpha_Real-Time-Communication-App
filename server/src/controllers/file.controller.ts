@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { fileService } from '../services/file.service.js';
+import { fileService, type FileDownloadResult } from '../services/file.service.js';
 import {
   initUploadSchema,
   completeUploadSchema,
@@ -76,17 +76,11 @@ export async function listMeetingFiles(req: Request, res: Response): Promise<voi
   sendSuccess(res, result, 200);
 }
 
-/**
- * Downloads a shared meeting file securely
- */
-export async function downloadMeetingFile(req: Request, res: Response): Promise<void> {
-  const userId = requireUserId(req);
-  const meetingCode = req.params.meetingCode;
-  const fileId = req.params.fileId;
-
-  const download = await fileService.getFileForDownload(meetingCode, userId, fileId);
-
-  // If storage provider returned a presigned URL, redirect or return URL
+function pipeDownloadResultToResponse(
+  res: Response,
+  download: FileDownloadResult,
+  fileId: string
+): void {
   if (download.presignedUrl) {
     res.redirect(download.presignedUrl);
     return;
@@ -96,7 +90,6 @@ export async function downloadMeetingFile(req: Request, res: Response): Promise<
     throw new BadRequestError('File download stream unavailable.', 'STREAM_UNAVAILABLE');
   }
 
-  // Set strict security and attachment headers
   const sanitizedFilename = encodeURIComponent(download.filename);
   res.setHeader('Content-Type', download.contentType || 'application/octet-stream');
   res.setHeader('Content-Length', download.contentLength.toString());
@@ -124,6 +117,29 @@ export async function downloadMeetingFile(req: Request, res: Response): Promise<
       });
     }
   });
+}
+
+/**
+ * Downloads a shared meeting file securely
+ */
+export async function downloadMeetingFile(req: Request, res: Response): Promise<void> {
+  const userId = requireUserId(req);
+  const meetingCode = req.params.meetingCode;
+  const fileId = req.params.fileId;
+
+  const download = await fileService.getFileForDownload(meetingCode, userId, fileId);
+  pipeDownloadResultToResponse(res, download, fileId);
+}
+
+/**
+ * Downloads a previously saved file from the authenticated user's Downloads hub
+ */
+export async function downloadUserSavedFile(req: Request, res: Response): Promise<void> {
+  const userId = requireUserId(req);
+  const fileId = req.params.fileId;
+
+  const download = await fileService.getSavedFileForDownload(userId, fileId);
+  pipeDownloadResultToResponse(res, download, fileId);
 }
 
 /**

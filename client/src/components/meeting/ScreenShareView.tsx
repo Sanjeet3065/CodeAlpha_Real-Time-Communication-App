@@ -127,7 +127,7 @@ export const ScreenShareView: React.FC<ScreenShareViewProps> = ({
       </div>
 
       {/* Screen Share Video Element */}
-      <div className="w-full h-full flex items-center justify-center p-2 sm:p-4">
+      <div className="w-full flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4">
         <video
           ref={videoRef}
           autoPlay

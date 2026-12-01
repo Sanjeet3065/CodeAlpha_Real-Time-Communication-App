@@ -505,7 +505,7 @@ export class SecurityAuditLogger {
     limit?: number;
     skip?: number;
   }): Promise<ISecurityAuditEntry[]> {
-    if (!isDatabaseConnected() && mongoose.connection?.readyState !== 1) {
+    if (!isDatabaseConnected() && !isSupabaseActive() && mongoose.connection?.readyState !== 1) {
       return [];
     }
 

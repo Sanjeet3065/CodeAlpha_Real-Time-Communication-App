@@ -46,6 +46,35 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
   const [selectedMeetingForCancel, setSelectedMeetingForCancel] = useState<IScheduledMeeting | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!activeMenuId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      const el =
+        target instanceof Element
+          ? target
+          : target instanceof Node
+          ? target.parentElement
+          : null;
+      const menuHost = el?.closest('[data-upcoming-menu]');
+      if (menuHost?.getAttribute('data-upcoming-menu') === activeMenuId) {
+        return;
+      }
+      setActiveMenuId(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeMenuId]);
+
   const fetchUpcoming = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -239,12 +268,14 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
                     </Button>
 
                     {/* Actions Menu Toggle */}
-                    <div className="relative">
+                    <div className="relative" data-upcoming-menu={meeting.id}>
                       <button
                         type="button"
                         onClick={() =>
                           setActiveMenuId(activeMenuId === meeting.id ? null : meeting.id)
                         }
+                        aria-haspopup="menu"
+                        aria-expanded={activeMenuId === meeting.id}
                         className="p-1.5 rounded-lg border border-[#DDDAD0] dark:border-[#2B3038] hover:bg-[#F3F2EE] dark:hover:bg-[#24282E] text-[#7C848D] dark:text-[#A3AAB2]"
                         title="More Actions"
                       >
@@ -254,7 +285,6 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
                       {activeMenuId === meeting.id && (
                         <div
                           className="absolute right-0 top-full mt-1 w-36 bg-[#FAF9F6] dark:bg-[#1C1F24] border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl shadow-cly-lg z-20 py-1 text-xs cly-animate-popover"
-                          onMouseLeave={() => setActiveMenuId(null)}
                         >
                           <button
                             type="button"

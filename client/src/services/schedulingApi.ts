@@ -113,7 +113,7 @@ export const schedulingApi = {
     page?: number;
     limit?: number;
     role?: 'all' | 'host' | 'participant';
-    status?: 'all' | 'ENDED' | 'CANCELLED';
+    status?: 'all' | 'ENDED' | 'CANCELLED' | 'ACTIVE' | 'EXPIRED' | 'SCHEDULED';
     search?: string;
     from?: string;
     to?: string;
@@ -143,8 +143,7 @@ export const schedulingApi = {
       `${API_BASE_URL}/meetings/history/${encodeURIComponent(meetingId)}`,
       { method: 'GET' }
     );
-    const data = await parseResponse<{ meeting: IMeetingHistoryDetails }>(res);
-    return data.meeting;
+    return parseResponse<IMeetingHistoryDetails>(res);
   },
 
   async deleteMeetingHistoryEntry(

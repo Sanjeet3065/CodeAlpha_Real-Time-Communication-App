@@ -27,6 +27,8 @@ export function useMeetingFiles({
   const [error, setError] = useState<string | null>(null);
 
   const isInitialLoadedRef = useRef<boolean>(false);
+  const filesRef = useRef<SharedFile[]>([]);
+  filesRef.current = files;
 
   // Fetch files from server
   const loadFiles = useCallback(async () => {
@@ -125,9 +127,13 @@ export function useMeetingFiles({
             abortController.signal
           );
         } catch (presignedErr: unknown) {
-          const err = presignedErr as { code?: string; status?: number } | undefined;
+          const err = presignedErr as { code?: string; status?: number; name?: string; message?: string } | undefined;
+          const wasAborted =
+            abortController.signal.aborted ||
+            err?.name === 'AbortError' ||
+            Boolean(err?.message?.toLowerCase().includes('aborted'));
           // If presigned endpoint is unsupported or fallback is needed, fallback to direct upload
-          if (err?.code === 'ROUTE_NOT_FOUND' || err?.status === 404) {
+          if (!wasAborted && (err?.code === 'ROUTE_NOT_FOUND' || err?.status === 404)) {
             uploadedFile = await fileApi.uploadMeetingFileDirect(
               meetingCode,
               file,
@@ -173,8 +179,13 @@ export function useMeetingFiles({
 
         return uploadedFile;
       } catch (err: unknown) {
+        const errName = (err as { name?: string } | undefined)?.name;
         const errMsg = err instanceof Error ? err.message : 'File upload failed.';
-        if (errMsg.includes('aborted')) {
+        if (
+          abortController.signal.aborted ||
+          errName === 'AbortError' ||
+          errMsg.toLowerCase().includes('aborted')
+        ) {
           setActiveUploads((prev) =>
             prev.map((u) => (u.uploadId === uploadId ? { ...u, status: 'aborted' } : u))
           );
@@ -225,20 +236,30 @@ export function useMeetingFiles({
   // Delete a shared file
   const deleteFile = useCallback(
     async (fileId: string) => {
-      const originalFiles = [...files];
+      const currentFiles = filesRef.current;
+      const removedIndex = currentFiles.findIndex((f) => f.id === fileId);
+      const removedFile = removedIndex !== -1 ? currentFiles[removedIndex] : undefined;
       setFiles((prev) => prev.filter((f) => f.id !== fileId));
 
       try {
         setError(null);
         await fileApi.deleteMeetingFile(meetingCode, fileId);
       } catch (err: unknown) {
-        // Rollback on failure
-        setFiles(originalFiles);
+        // Restore only the removed entry to preserve concurrent real-time updates
+        if (removedFile) {
+          setFiles((prev) => {
+            if (prev.some((f) => f.id === removedFile.id)) return prev;
+            const next = [...prev];
+            const insertIdx = Math.min(Math.max(removedIndex, 0), next.length);
+            next.splice(insertIdx, 0, removedFile);
+            return next;
+          });
+        }
         const errMsg = err instanceof Error ? err.message : 'Failed to delete file.';
         setError(errMsg);
       }
     },
-    [meetingCode, files]
+    [meetingCode]
   );
 
   const clearError = useCallback(() => setError(null), []);

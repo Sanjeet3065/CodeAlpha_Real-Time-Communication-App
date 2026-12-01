@@ -18,6 +18,62 @@ import { ALLOWED_REACTIONS } from '@/types/chat';
 import { chatApi } from '@/services/chatApi';
 import { sendSocketChatMessage, sendSocketReaction } from '@/services/meetingSocket';
 
+function mergeRemoteMessages(
+  prev: ChatMessage[],
+  fetchedMessages: ChatMessage[],
+  currentUserId?: string
+): { merged: ChatMessage[]; newRemoteCount: number } {
+  const existingById = new Map<string, ChatMessage>();
+  const existingByClientId = new Map<string, ChatMessage>();
+
+  for (const m of prev) {
+    existingById.set(m.id, m);
+    if (m.clientMessageId) {
+      existingByClientId.set(m.clientMessageId, m);
+    }
+  }
+
+  let newRemoteCount = 0;
+  const merged = [...prev];
+
+  for (const remote of fetchedMessages) {
+    const remoteMarked: ChatMessage = {
+      ...remote,
+      deliveryStatus: 'delivered',
+    };
+
+    if (existingById.has(remote.id)) {
+      // Already present by authoritative ID; update delivery status
+      const idx = merged.findIndex((m) => m.id === remote.id);
+      if (idx !== -1) {
+        merged[idx] = { ...merged[idx], ...remoteMarked };
+      }
+    } else if (remote.clientMessageId && existingByClientId.has(remote.clientMessageId)) {
+      // Match optimistic message by clientMessageId and upgrade to authoritative
+      const idx = merged.findIndex((m) => m.clientMessageId === remote.clientMessageId);
+      if (idx !== -1) {
+        merged[idx] = remoteMarked;
+      }
+    } else {
+      // Genuinely new message from remote participant
+      merged.push(remoteMarked);
+      if (remote.senderId !== currentUserId) {
+        newRemoteCount++;
+      }
+    }
+  }
+
+  // Sort deterministically by createdAt ascending, tie-breaking by id ascending
+  merged.sort((a, b) => {
+    const timeA = new Date(a.createdAt).getTime();
+    const timeB = new Date(b.createdAt).getTime();
+    if (timeA !== timeB) return timeA - timeB;
+    return a.id.localeCompare(b.id);
+  });
+
+  return { merged, newRemoteCount };
+}
+
 interface UseMeetingChatOptions {
   meetingCode: string;
   socket: Socket | null;
@@ -49,8 +105,19 @@ export function useMeetingChat({
   const isChatOpenRef = useRef<boolean>(isChatOpen);
   isChatOpenRef.current = isChatOpen;
 
-  // Reaction deduplication set (ISS-12-02)
+  // Reaction deduplication set (ISS-12-02) & active cleanup timers
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
+  const reactionTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
+
+  useEffect(() => {
+    const timers = reactionTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   // Connection lifecycle tracking for reconnection recovery (ISS-12-03)
   const isInitialLoadedRef = useRef<boolean>(false);
@@ -67,61 +134,16 @@ export function useMeetingChat({
   // Reconciles authoritative fetched messages with local state preserving optimistic & failed states
   const reconcileMessagesWithLocal = useCallback(
     (fetchedMessages: ChatMessage[], isReconnect = false) => {
-      setMessages((prev) => {
-        const existingById = new Map<string, ChatMessage>();
-        const existingByClientId = new Map<string, ChatMessage>();
+      const { newRemoteCount } = mergeRemoteMessages(
+        messagesRef.current,
+        fetchedMessages,
+        currentUserId
+      );
+      setMessages((prev) => mergeRemoteMessages(prev, fetchedMessages, currentUserId).merged);
 
-        for (const m of prev) {
-          existingById.set(m.id, m);
-          if (m.clientMessageId) {
-            existingByClientId.set(m.clientMessageId, m);
-          }
-        }
-
-        let newRemoteCount = 0;
-        const merged = [...prev];
-
-        for (const remote of fetchedMessages) {
-          const remoteMarked: ChatMessage = {
-            ...remote,
-            deliveryStatus: 'delivered',
-          };
-
-          if (existingById.has(remote.id)) {
-            // Already present by authoritative ID; update delivery status
-            const idx = merged.findIndex((m) => m.id === remote.id);
-            if (idx !== -1) {
-              merged[idx] = { ...merged[idx], ...remoteMarked };
-            }
-          } else if (remote.clientMessageId && existingByClientId.has(remote.clientMessageId)) {
-            // Match optimistic message by clientMessageId and upgrade to authoritative
-            const idx = merged.findIndex((m) => m.clientMessageId === remote.clientMessageId);
-            if (idx !== -1) {
-              merged[idx] = remoteMarked;
-            }
-          } else {
-            // Genuinely new message from remote participant
-            merged.push(remoteMarked);
-            if (remote.senderId !== currentUserId) {
-              newRemoteCount++;
-            }
-          }
-        }
-
-        // Sort deterministically by createdAt ascending, tie-breaking by id ascending
-        merged.sort((a, b) => {
-          const timeA = new Date(a.createdAt).getTime();
-          const timeB = new Date(b.createdAt).getTime();
-          if (timeA !== timeB) return timeA - timeB;
-          return a.id.localeCompare(b.id);
-        });
-
-        if (isReconnect && !isChatOpenRef.current && newRemoteCount > 0) {
-          setUnreadCount((c) => c + newRemoteCount);
-        }
-
-        return merged;
-      });
+      if (isReconnect && !isChatOpenRef.current && newRemoteCount > 0) {
+        setUnreadCount((c) => c + newRemoteCount);
+      }
     },
     [currentUserId]
   );
@@ -257,12 +279,14 @@ export function useMeetingChat({
       setActiveReactions((prev) => [...prev, floatingItem]);
 
       // Remove floating bubble after animation finishes (3.5s) and release deduplication lock
-      setTimeout(() => {
+      const reactionTimer = setTimeout(() => {
+        reactionTimersRef.current.delete(reactionTimer);
         setActiveReactions((prev) => prev.filter((item) => item.instanceKey !== instanceKey));
         if (reactionId) {
           seenReactionIdsRef.current.delete(reactionId);
         }
       }, 3500);
+      reactionTimersRef.current.add(reactionTimer);
     };
 
     socket.on('connect', handleConnect);

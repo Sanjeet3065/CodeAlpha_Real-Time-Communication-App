@@ -323,7 +323,7 @@ export const SettingsPage: React.FC = () => {
                 checked={notificationSounds}
                 onChange={setNotificationSounds}
                 label="Play Chimes on Participant Join & Leave"
-                description="Audible tone when members enter or depart a room."
+                description="Audible tone when members enter or depart a room (saved on this device)."
               />
             </Card>
 

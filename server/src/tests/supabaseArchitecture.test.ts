@@ -9,7 +9,16 @@ import { getCspDirectives } from '../config/csp.js';
 import { getStorageProvider, setStorageProvider } from '../storage/storageFactory.js';
 import { SupabaseStorageProvider } from '../storage/supabaseStorageProvider.js';
 import { resolveFileSharingConfig } from '../scripts/verifyProductionReadiness.js';
-import { createMemoryAdapter } from '../repositories/supabaseMappers.js';
+import mongoose from 'mongoose';
+import {
+  createMemoryAdapter,
+  mapSessionRowToDoc,
+  mapParticipantRowToDoc,
+  buildParticipantPgRow,
+  mapSharedFileRowToDoc,
+  buildSharedFilePgRow,
+} from '../repositories/supabaseMappers.js';
+import { applyUpdate } from '../repositories/supabaseDocEngine.js';
 import { toPgUuid, fromPgUuid, isHex24 } from '../config/supabase.js';
 import { getRefreshCookieOptions } from '../utils/cookies.js';
 
@@ -162,5 +171,67 @@ describe('Supabase-First Architecture Unit Suite', () => {
         `Expected Docker Node major version >= 22 for native globalThis.WebSocket, found node:${major}-alpine`
       );
     }
+  });
+
+  it('11. preserves null joinedAt/rotatedAt and persists SharedFile Downloads arrays & $pull updates', () => {
+    const meetingId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const participantId = new mongoose.Types.ObjectId();
+
+    const waitingRow = buildParticipantPgRow({
+      _id: participantId,
+      meetingId,
+      userId,
+      displayName: 'Waiting Guest',
+      email: 'guest@example.com',
+      admissionStatus: 'WAITING',
+      joinedAt: null,
+    });
+    const hydratedParticipant = mapParticipantRowToDoc(waitingRow);
+    assert.strictEqual(hydratedParticipant.joinedAt, null, 'WAITING row joinedAt must hydrate as null');
+
+    const revokedSession = mapSessionRowToDoc({
+      id: toPgUuid(new mongoose.Types.ObjectId().toString()),
+      user_id: toPgUuid(userId.toString()),
+      refresh_token: 'hash_123',
+      user_agent: JSON.stringify({ userAgent: 'UA', familyId: 'fam-1', isValid: false, rotatedAt: null }),
+      ip_address: '127.0.0.1',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      created_at: new Date().toISOString(),
+      revoked_at: new Date().toISOString(),
+    });
+    assert.strictEqual(revokedSession.rotatedAt, null, 'Revoked session without rotation must keep rotatedAt=null');
+
+    const fileId = new mongoose.Types.ObjectId();
+    const otherUserId = new mongoose.Types.ObjectId();
+    const baseFile = {
+      _id: fileId,
+      meetingId,
+      uploaderId: userId,
+      sanitizedFilename: 'deck.pdf',
+      originalFilename: 'deck.pdf',
+      storageKey: 'meetings/1/deck.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1024,
+      savedByUserIds: [userId, otherUserId],
+      removedFromDownloadsByUserIds: [otherUserId],
+    };
+    const pgRow = buildSharedFilePgRow(baseFile);
+    const hydratedFile = mapSharedFileRowToDoc({ ...pgRow, created_at: new Date().toISOString() });
+    assert.strictEqual(hydratedFile.savedByUserIds.length, 2);
+    assert.strictEqual(hydratedFile.removedFromDownloadsByUserIds.length, 1);
+
+    const updated = applyUpdate(hydratedFile, {
+      $pull: { savedByUserIds: userId },
+      $addToSet: { removedFromDownloadsByUserIds: userId },
+    });
+    assert.deepStrictEqual(
+      updated.savedByUserIds.map((id: any) => String(id)),
+      [otherUserId.toString()]
+    );
+    assert.deepStrictEqual(
+      updated.removedFromDownloadsByUserIds.map((id: any) => String(id)),
+      [otherUserId.toString(), userId.toString()]
+    );
   });
 });

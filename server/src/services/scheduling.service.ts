@@ -933,17 +933,21 @@ export class SchedulingService {
       filter.$or = [{ hostId: userObjId }, { _id: { $in: participantMeetingIds } }];
     }
 
-    // Status filtering: ENDED, CANCELLED, ACTIVE, or all historical states
-    if (query.status === 'ENDED') {
-      filter.status = { $in: ['ENDED', 'EXPIRED'] };
-    } else if (query.status === 'CANCELLED') {
-      filter.status = 'CANCELLED';
-    } else if (query.status === 'ACTIVE') {
-      filter.status = 'ACTIVE';
-    } else {
-      // By default, meeting history includes ended, cancelled, expired, or completed meetings
-      filter.status = { $in: ['ENDED', 'CANCELLED', 'EXPIRED'] };
-    }
+    // Status filtering: ENDED (includes EXPIRED), CANCELLED, ACTIVE, EXPIRED, SCHEDULED, or all historical states
+    const statusFilterByQuery: Record<
+      'ENDED' | 'CANCELLED' | 'ACTIVE' | 'EXPIRED' | 'SCHEDULED',
+      string | { $in: string[] }
+    > = {
+      ENDED: { $in: ['ENDED', 'EXPIRED'] },
+      CANCELLED: 'CANCELLED',
+      ACTIVE: 'ACTIVE',
+      EXPIRED: 'EXPIRED',
+      SCHEDULED: 'SCHEDULED',
+    };
+    filter.status =
+      query.status === 'all'
+        ? { $in: ['ENDED', 'CANCELLED', 'EXPIRED'] }
+        : (statusFilterByQuery[query.status] ?? { $in: ['ENDED', 'CANCELLED', 'EXPIRED'] });
 
     // Date range filtering against occurrence timestamp (endedAt -> activatedAt -> scheduledStartAt -> createdAt) (DEF-16-07)
     if (query.from || query.to) {

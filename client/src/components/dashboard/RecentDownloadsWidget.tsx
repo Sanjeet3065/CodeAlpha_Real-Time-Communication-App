@@ -40,7 +40,7 @@ export const RecentDownloadsWidget: React.FC<RecentDownloadsWidgetProps> = ({
   const handleDownload = async (file: ISharedFileItem) => {
     try {
       setDownloadingId(file.id);
-      await fileApi.downloadMeetingFile(file.associatedMeetingCode, file.id, file.name);
+      await fileApi.downloadUserSharedFile(file.id, file.name);
     } catch (err) {
       console.error('Download error:', err);
     } finally {

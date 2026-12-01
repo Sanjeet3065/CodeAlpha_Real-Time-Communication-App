@@ -379,7 +379,7 @@ export const meetingHistoryQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
   role: z.enum(['all', 'host', 'participant']).default('all'),
-  status: z.enum(['all', 'ENDED', 'CANCELLED', 'ACTIVE']).default('all'),
+  status: z.enum(['all', 'ENDED', 'CANCELLED', 'ACTIVE', 'EXPIRED', 'SCHEDULED']).default('all'),
   search: z.string().trim().max(100).optional(),
   from: z
     .string()

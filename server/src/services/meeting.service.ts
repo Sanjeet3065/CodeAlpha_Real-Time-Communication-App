@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 import { env } from '../config/env.js';
+import { isSupabaseActive } from '../config/supabase.js';
 import { User } from '../models/User.model.js';
 import {
   Meeting,
@@ -1294,23 +1295,54 @@ export class MeetingService {
             }
 
             if (!admittedInTx) {
+              if (isSupabaseActive()) {
+                await Meeting.updateOne(
+                  { _id: meeting._id, activeParticipantCount: { $gt: 0 } },
+                  { $inc: { activeParticipantCount: -1, version: 1 } }
+                ).catch(() => {});
+              }
               throw new ConflictError('Concurrent join collision. Please retry.', 'CONCURRENT_JOIN');
             }
 
             // Durable PENDING PARTICIPANT_JOINED outbox event committed atomically with admission
-            const [outboxDoc] = await MeetingRealtimeEvent.create(
-              [
-                {
-                  meetingId: meeting._id,
-                  meetingVersion: reservedMeeting.version,
-                  targetUserId: user._id,
-                  type: 'PARTICIPANT_JOINED',
-                  status: 'PENDING',
-                  terminalAt: null,
-                },
-              ],
-              { session }
-            );
+            let outboxDoc;
+            try {
+              [outboxDoc] = await MeetingRealtimeEvent.create(
+                [
+                  {
+                    meetingId: meeting._id,
+                    meetingVersion: reservedMeeting.version,
+                    targetUserId: user._id,
+                    type: 'PARTICIPANT_JOINED',
+                    status: 'PENDING',
+                    terminalAt: null,
+                  },
+                ],
+                { session }
+              );
+            } catch (outboxErr) {
+              if (isSupabaseActive()) {
+                await Promise.allSettled([
+                  Meeting.updateOne(
+                    { _id: meeting._id, activeParticipantCount: { $gt: 0 } },
+                    { $inc: { activeParticipantCount: -1, version: 1 } }
+                  ),
+                  existingInTx
+                    ? MeetingParticipant.updateOne(
+                        { _id: admittedInTx._id },
+                        {
+                          $set: {
+                            admissionStatus: existingInTx.admissionStatus,
+                            presenceStatus: existingInTx.presenceStatus,
+                            leftAt: existingInTx.leftAt ?? null,
+                          },
+                        }
+                      )
+                    : MeetingParticipant.deleteOne({ _id: admittedInTx._id }),
+                ]);
+              }
+              throw outboxErr;
+            }
 
             latestMeeting = reservedMeeting;
             participantDoc = admittedInTx;
@@ -1863,6 +1895,12 @@ export class MeetingService {
             );
 
             if (!transitioned) {
+              if (isSupabaseActive()) {
+                await Meeting.updateOne(
+                  { _id: meeting._id, activeParticipantCount: { $gt: 0 } },
+                  { $inc: { activeParticipantCount: -1, version: 1 } }
+                ).catch(() => {});
+              }
               // Throwing aborts transaction -> MongoDB rolls back activeParticipantCount cleanly (zero leak!)
               const latestAfterFail = await Meeting.findById(meeting._id).session(session);
               if (
@@ -1880,18 +1918,35 @@ export class MeetingService {
             }
 
             // 5. Record durable PENDING transactional outbox entry for ordered realtime emission
-            const [outboxDoc] = await MeetingRealtimeEvent.create(
-              [
-                {
-                  meetingId: meeting._id,
-                  meetingVersion: reservedMeeting.version,
-                  targetUserId: targetObjId,
-                  type: 'ADMISSION_APPROVED',
-                  status: 'PENDING',
-                },
-              ],
-              { session }
-            );
+            let outboxDoc;
+            try {
+              [outboxDoc] = await MeetingRealtimeEvent.create(
+                [
+                  {
+                    meetingId: meeting._id,
+                    meetingVersion: reservedMeeting.version,
+                    targetUserId: targetObjId,
+                    type: 'ADMISSION_APPROVED',
+                    status: 'PENDING',
+                  },
+                ],
+                { session }
+              );
+            } catch (outboxErr) {
+              if (isSupabaseActive()) {
+                await Promise.allSettled([
+                  Meeting.updateOne(
+                    { _id: meeting._id, activeParticipantCount: { $gt: 0 } },
+                    { $inc: { activeParticipantCount: -1, version: 1 } }
+                  ),
+                  MeetingParticipant.updateOne(
+                    { _id: transitioned._id },
+                    { $set: { admissionStatus: 'WAITING', presenceStatus: 'OFFLINE' } }
+                  ),
+                ]);
+              }
+              throw outboxErr;
+            }
 
             committedMeeting = reservedMeeting;
             admitted = transitioned;
@@ -2953,6 +3008,27 @@ export class MeetingService {
                   { new: true, session }
                 );
                 if (!promoted) {
+                  if (isSupabaseActive()) {
+                    await Promise.allSettled([
+                      MeetingParticipant.updateOne(
+                        { _id: transitionedDoc._id },
+                        {
+                          $set: {
+                            admissionStatus: 'ADMITTED',
+                            presenceStatus: currentParticipant.presenceStatus,
+                            role: currentParticipant.role,
+                            leftAt: currentParticipant.leftAt ?? null,
+                          },
+                        }
+                      ),
+                      updatedMeetingDoc
+                        ? Meeting.updateOne(
+                            { _id: meeting._id },
+                            { $inc: { activeParticipantCount: 1, version: 1 } }
+                          )
+                        : Promise.resolve(),
+                    ]);
+                  }
                   throw new ConflictError(
                     'Host successor state changed concurrently; retrying transaction.',
                     'CONCURRENT_HOST_TRANSFER'

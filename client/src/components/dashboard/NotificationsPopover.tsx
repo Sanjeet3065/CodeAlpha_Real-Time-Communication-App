@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { schedulingApi } from '@/services/schedulingApi';
 import { meetingSocket } from '@/services/meetingSocket';
+import { authStorage, isAccessTokenFresh } from '@/services/authApi';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import type { IInAppNotification } from '@/types/scheduling';
 
@@ -23,6 +25,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
   triggerClassName,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<IInAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -46,9 +49,13 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
+    void fetchNotifications();
 
-    // Real-time synchronization
+    // Wait until a valid access token is available so cached-user reload doesn't trigger an unauthorized handshake
+    if (!isAccessTokenFresh(authStorage.getAccessToken(), 5)) {
+      return;
+    }
+
     const socket = meetingSocket.getSocket();
     if (socket) {
       const handleNewNotification = (notif: IInAppNotification) => {
@@ -61,7 +68,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
         socket.off('notification:new', handleNewNotification);
       };
     }
-  }, [fetchNotifications]);
+  }, [fetchNotifications, user]);
 
   // Close on outside click (checking both trigger container and portaled popover panel)
   useEffect(() => {

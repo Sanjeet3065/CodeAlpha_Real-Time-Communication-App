@@ -321,18 +321,16 @@ describe('Phase 16 Client SchedulingApi Suite', () => {
           success: true,
           data: {
             meeting: {
-              meeting: {
-                id: 'mHist1',
-                meetingCode: 'cly-done-111',
-                title: 'Sprint Review',
-                status: 'ENDED',
-              },
-              participants: [],
-              timeline: [
-                { action: 'CREATED', timestamp: '2026-11-20T10:00:00.000Z' },
-                { action: 'ENDED', timestamp: '2026-11-20T11:00:00.000Z' },
-              ],
+              id: 'mHist1',
+              meetingCode: 'cly-done-111',
+              title: 'Sprint Review',
+              status: 'ENDED',
             },
+            participants: [],
+            timeline: [
+              { action: 'CREATED', timestamp: '2026-11-20T10:00:00.000Z' },
+              { action: 'ENDED', timestamp: '2026-11-20T11:00:00.000Z' },
+            ],
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }

@@ -7,7 +7,11 @@ import {
   getPreferences,
   updatePreferences,
 } from '../controllers/user.controller.js';
-import { getUserSharedFiles, removeUserSavedFile } from '../controllers/file.controller.js';
+import {
+  getUserSharedFiles,
+  downloadUserSavedFile,
+  removeUserSavedFile,
+} from '../controllers/file.controller.js';
 import {
   listNotificationsHandler,
   markNotificationReadHandler,
@@ -68,6 +72,12 @@ usersRouter.patch(
 
 // Phase 13 — Files saved/downloaded across user meetings (for Dashboard & Downloads page)
 usersRouter.get('/me/shared-files', requireAuth, requireFileSharingEnabled, asyncHandler(getUserSharedFiles));
+usersRouter.get(
+  '/me/shared-files/:fileId/download',
+  requireAuth,
+  requireFileSharingEnabled,
+  asyncHandler(downloadUserSavedFile)
+);
 usersRouter.delete(
   '/me/shared-files/:fileId',
   requireAuth,

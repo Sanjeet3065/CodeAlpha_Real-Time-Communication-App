@@ -113,7 +113,16 @@ export const MeetingsPage: React.FC = () => {
   const [historyStatusFilter, setHistoryStatusFilter] = useState<HistoryStatusFilter>('ALL');
   const [historyRoleFilter, setHistoryRoleFilter] = useState<HistoryRoleFilter>('ALL');
   const [historySearchTerm, setHistorySearchTerm] = useState('');
+  const [debouncedHistorySearchTerm, setDebouncedHistorySearchTerm] = useState('');
   const [historySortOrder, setHistorySortOrder] = useState<'desc' | 'asc'>('desc');
+  const historyRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedHistorySearchTerm(historySearchTerm);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [historySearchTerm]);
 
   // Modals state
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -144,16 +153,13 @@ export const MeetingsPage: React.FC = () => {
 
   // Fetch past meeting history
   const fetchHistory = useCallback(async (page = 1) => {
+    const requestSeq = ++historyRequestSeqRef.current;
     try {
       setIsHistoryLoading(true);
       setHistoryError(null);
 
-      const apiStatus: 'all' | 'ENDED' | 'CANCELLED' =
-        historyStatusFilter === 'CANCELLED'
-          ? 'CANCELLED'
-          : historyStatusFilter === 'ENDED' || historyStatusFilter === 'EXPIRED'
-          ? 'ENDED'
-          : 'all';
+      const apiStatus: 'all' | 'ENDED' | 'CANCELLED' | 'ACTIVE' | 'EXPIRED' | 'SCHEDULED' =
+        historyStatusFilter === 'ALL' ? 'all' : historyStatusFilter;
       const apiRole: 'all' | 'host' | 'participant' =
         historyRoleFilter === 'ALL' ? 'all' : historyRoleFilter;
 
@@ -162,32 +168,32 @@ export const MeetingsPage: React.FC = () => {
         limit: 10,
         status: apiStatus,
         role: apiRole,
-        search: historySearchTerm.trim() || undefined,
+        search: debouncedHistorySearchTerm.trim() || undefined,
         sort: historySortOrder,
       });
 
-      const filteredMeetings =
-        historyStatusFilter === 'ALL' || historyStatusFilter === 'CANCELLED'
-          ? res.meetings
-          : res.meetings.filter((m) => m.status.trim().toUpperCase() === historyStatusFilter);
+      if (requestSeq !== historyRequestSeqRef.current) {
+        return;
+      }
 
-      setHistoryMeetings(filteredMeetings);
+      setHistoryMeetings(res.meetings);
       setHistoryPage(res.pagination.page);
       setHistoryTotalPages(res.pagination.totalPages);
-      setHistoryTotal(
-        historyStatusFilter === 'ALL' || historyStatusFilter === 'CANCELLED'
-          ? res.pagination.total
-          : filteredMeetings.length
-      );
+      setHistoryTotal(res.pagination.total);
       setSelectedHistoryIds((prev) =>
-        prev.filter((id) => filteredMeetings.some((m) => m.id === id))
+        prev.filter((id) => res.meetings.some((m) => m.id === id))
       );
     } catch (err: unknown) {
+      if (requestSeq !== historyRequestSeqRef.current) {
+        return;
+      }
       setHistoryError(err instanceof Error ? err.message : 'Failed to load meeting history.');
     } finally {
-      setIsHistoryLoading(false);
+      if (requestSeq === historyRequestSeqRef.current) {
+        setIsHistoryLoading(false);
+      }
     }
-  }, [historyStatusFilter, historyRoleFilter, historySearchTerm, historySortOrder]);
+  }, [historyStatusFilter, historyRoleFilter, debouncedHistorySearchTerm, historySortOrder]);
 
   useEffect(() => {
     if (activeTab === 'scheduled') {

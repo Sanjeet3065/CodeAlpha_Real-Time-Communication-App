@@ -58,16 +58,27 @@ function writeCachedUiUser(user: User | null): void {
     }
     const safeSummary: User = {
       id: user.id,
+      name: user.name,
       firstName: user.firstName,
       lastName: user.lastName,
       email: user.email,
       avatarUrl: user.avatarUrl ?? null,
       avatarColor: user.avatarColor,
+      jobTitle: user.jobTitle ?? null,
+      bio: user.bio ?? null,
+      timeZone: user.timeZone ?? null,
+      hasLocalPassword: user.hasLocalPassword,
       isEmailVerified: user.isEmailVerified,
       preferences: user.preferences,
     };
-    window.localStorage?.setItem(UI_USER_CACHE_KEY, JSON.stringify(safeSummary));
-    window.sessionStorage?.removeItem(UI_USER_CACHE_KEY);
+    const serialized = JSON.stringify(safeSummary);
+    if (authStorage.isSessionPersistent()) {
+      window.localStorage?.setItem(UI_USER_CACHE_KEY, serialized);
+      window.sessionStorage?.removeItem(UI_USER_CACHE_KEY);
+    } else {
+      window.sessionStorage?.setItem(UI_USER_CACHE_KEY, serialized);
+      window.localStorage?.removeItem(UI_USER_CACHE_KEY);
+    }
   } catch {
     // Ignore storage errors
   }

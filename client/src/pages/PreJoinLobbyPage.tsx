@@ -429,8 +429,8 @@ export const PreJoinLobbyPage: React.FC = () => {
                       className="w-full h-full object-cover -scale-x-100 bg-[#111316]"
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-center px-4 space-y-2.5">
-                      <div className="w-20 h-20 rounded-full bg-[#2F6F68]/25 border-2 border-[#5FA399] text-[#5FA399] font-display text-2xl font-bold flex items-center justify-center">
+                    <div className="flex flex-col items-center justify-center text-center px-4 pb-12 sm:pb-0 space-y-1.5 sm:space-y-2.5">
+                      <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-[#2F6F68]/25 border-2 border-[#5FA399] text-[#5FA399] font-display text-xl sm:text-2xl font-bold flex items-center justify-center">
                         {getInitialsFromName(
                           `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
                           user?.email || 'U'

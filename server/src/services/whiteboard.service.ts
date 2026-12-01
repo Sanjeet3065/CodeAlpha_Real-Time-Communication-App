@@ -7,6 +7,7 @@ import {
   type WhiteboardStateDto,
 } from '../models/Whiteboard.model.js';
 import { WhiteboardOperation } from '../models/WhiteboardOperation.model.js';
+import { isSupabaseActive } from '../config/supabase.js';
 import type { IMeeting } from '../models/Meeting.model.js';
 import { MeetingParticipant, type IMeetingParticipant } from '../models/MeetingParticipant.model.js';
 import { isReplicaSetTransactionsSupported } from '../models/LiveKitRevocationEvent.model.js';
@@ -245,6 +246,10 @@ export class WhiteboardService {
                 }
 
                 const currentVersion = board.version;
+                const previousAppliedOpIds = [...(board.appliedOperationIds || [])];
+                const previousElementsSnapshot = new Map(
+                  Array.from(board.elements.entries()).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])
+                );
                 const appliedOpIds = new Set(board.appliedOperationIds || []);
 
                 // 2. Query WhiteboardOperation within transaction session for all incoming op IDs
@@ -426,13 +431,27 @@ export class WhiteboardService {
                   throw conflictErr;
                 }
 
-                // Test Hook: Failure injection between CAS and operation-log insertion
-                if (testHooks?.failAfterCasForTest) {
-                  throw new Error('SIMULATED_CRASH_AFTER_CAS_BEFORE_LOG_INSERT');
-                }
-
                 // 6. Persist operation records within the SAME transaction session
-                await WhiteboardOperation.insertMany(opDocs, { session, ordered: true });
+                try {
+                  if (testHooks?.failAfterCasForTest) {
+                    throw new Error('SIMULATED_CRASH_AFTER_CAS_BEFORE_LOG_INSERT');
+                  }
+                  await WhiteboardOperation.insertMany(opDocs, { session, ordered: true });
+                } catch (opInsertErr) {
+                  if (isSupabaseActive()) {
+                    await Whiteboard.updateOne(
+                      { meetingId: meeting._id, version: nextSequence },
+                      {
+                        $set: {
+                          elements: previousElementsSnapshot,
+                          version: currentVersion,
+                          appliedOperationIds: previousAppliedOpIds,
+                        },
+                      }
+                    ).catch(() => {});
+                  }
+                  throw opInsertErr;
+                }
 
                 appliedOpsForBroadcast = appliedOps;
                 committedResult = {

@@ -10,12 +10,14 @@ interface ReactionPickerProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectReaction: (emoji: AllowedReaction) => void;
+  triggerRef?: React.RefObject<HTMLElement>;
 }
 
 export const ReactionPicker: React.FC<ReactionPickerProps> = ({
   isOpen,
   onClose,
   onSelectReaction,
+  triggerRef,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -24,7 +26,11 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
     if (!isOpen) return;
 
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (triggerRef?.current && triggerRef.current.contains(target)) {
+        return;
+      }
+      if (containerRef.current && !containerRef.current.contains(target)) {
         onClose();
       }
     };
@@ -42,7 +48,7 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, triggerRef]);
 
   if (!isOpen) return null;
 

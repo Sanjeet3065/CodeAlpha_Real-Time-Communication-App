@@ -69,7 +69,11 @@ export async function updateMyEmail(req: Request, res: Response): Promise<void> 
 
   sendSuccess(
     res,
-    { user: result.user, accessToken: result.accessToken },
+    {
+      user: result.user,
+      accessToken: result.accessToken,
+      ...(result.rotatedRefreshToken ? { refreshToken: result.rotatedRefreshToken } : {}),
+    },
     200,
     { message: 'Email address updated successfully.' }
   );
@@ -99,7 +103,11 @@ export async function updateMyPassword(req: Request, res: Response): Promise<voi
 
   sendSuccess(
     res,
-    { user: result.user, accessToken: result.accessToken },
+    {
+      user: result.user,
+      accessToken: result.accessToken,
+      ...(result.rotatedRefreshToken ? { refreshToken: result.rotatedRefreshToken } : {}),
+    },
     200,
     { message: 'Password updated successfully.' }
   );

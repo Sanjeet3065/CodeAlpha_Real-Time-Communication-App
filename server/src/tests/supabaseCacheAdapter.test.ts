@@ -191,4 +191,24 @@ describe('Supabase Write-Through Cache Adapter Suite', () => {
     await smallCapCache.loadAll();
     assert.strictEqual(counts.loadAll, 2, 'Over-cap table should bypass full-table caching');
   });
+
+  it('5. performs case-insensitive _id lookups on warm snapshots for 24-hex ObjectIds', async () => {
+    const rawHexLower = '6b0013c85b84c6aee536e8da';
+    const rawHexUpper = '6B0013C85B84C6AEE536E8DA';
+    const { adapter, counts } = createInstrumentedAdapter([
+      { _id: new mongoose.Types.ObjectId(rawHexLower), meetingCode: 'cly-hex-001' },
+    ]);
+
+    const cached = createCachedTableAdapter(adapter, {
+      modelName: 'Meeting',
+      enabled: true,
+      ttlMs: 15_000,
+    });
+
+    await cached.loadAll(); // warm snapshot
+    const rows = await cached.loadFiltered!({ _id: rawHexUpper });
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(String(rows[0]._id).toLowerCase(), rawHexLower);
+    assert.strictEqual(counts.loadFiltered, 0, 'Warm snapshot should satisfy uppercase hex _id query');
+  });
 });

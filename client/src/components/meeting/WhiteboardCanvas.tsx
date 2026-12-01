@@ -7,6 +7,69 @@ import type {
   WhiteboardCursor,
 } from '@/types/whiteboard';
 
+function getElementBounds(el: WhiteboardElement): { x: number; y: number; w: number; h: number } {
+  if ((el.type === 'pen' || el.type === 'highlighter') && el.points && el.points.length > 0) {
+    let minX = el.points[0].x;
+    let maxX = el.points[0].x;
+    let minY = el.points[0].y;
+    let maxY = el.points[0].y;
+    for (let i = 1; i < el.points.length; i += 1) {
+      const p = el.points[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const pad = Math.max(6, el.strokeWidth / 2 + 4);
+    return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+  }
+  if (el.type === 'line' || el.type === 'arrow') {
+    const x2 = el.x2 ?? el.x;
+    const y2 = el.y2 ?? el.y;
+    const minX = Math.min(el.x, x2) - 6;
+    const minY = Math.min(el.y, y2) - 6;
+    const maxX = Math.max(el.x, x2) + 6;
+    const maxY = Math.max(el.y, y2) + 6;
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+  if (el.type === 'text') {
+    const fontSize = el.fontSize || 18;
+    const lines = (el.text || ' ').split('\n');
+    const maxCols = Math.max(...lines.map((l) => l.length), 1);
+    const lineHeight = fontSize * 1.25;
+    const textW = maxCols * fontSize * 0.65;
+    const topY = el.y - fontSize;
+    const bottomY = el.y + (lines.length - 1) * lineHeight + fontSize * 0.25;
+    return { x: el.x - 4, y: topY - 4, w: textW + 8, h: bottomY - topY + 8 };
+  }
+  return { x: el.x - 6, y: el.y - 6, w: (el.width || 0) + 12, h: (el.height || 0) + 12 };
+}
+
+function buildTranslatedElementPatch(
+  el: WhiteboardElement,
+  dx: number,
+  dy: number
+): Partial<WhiteboardElement> {
+  const roundedDx = Math.round(dx);
+  const roundedDy = Math.round(dy);
+  const patch: Partial<WhiteboardElement> = {
+    x: Math.round(el.x + roundedDx),
+    y: Math.round(el.y + roundedDy),
+  };
+  if ((el.type === 'pen' || el.type === 'highlighter') && Array.isArray(el.points)) {
+    patch.points = el.points.map((pt) => ({
+      ...pt,
+      x: Math.round((pt.x + roundedDx) * 100) / 100,
+      y: Math.round((pt.y + roundedDy) * 100) / 100,
+    }));
+  }
+  if ((el.type === 'line' || el.type === 'arrow') && el.x2 !== undefined && el.y2 !== undefined) {
+    patch.x2 = Math.round(el.x2 + roundedDx);
+    patch.y2 = Math.round(el.y2 + roundedDy);
+  }
+  return patch;
+}
+
 interface WhiteboardCanvasProps {
   elements: Map<string, WhiteboardElement>;
   activeTool: WhiteboardTool;
@@ -15,6 +78,7 @@ interface WhiteboardCanvasProps {
   strokeWidth: number;
   fontSize: number;
   zoom: number;
+  setZoom?: React.Dispatch<React.SetStateAction<number>>;
   pan: { x: number; y: number };
   setPan: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   selectedElementId: string | null;
@@ -38,6 +102,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   strokeWidth,
   fontSize,
   zoom,
+  setZoom,
   pan,
   setPan,
   selectedElementId,
@@ -63,9 +128,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const isPanningRef = useRef<boolean>(false);
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Moving selected element
+  // Moving selected element (live local drag preview; committed once on pointerup)
   const isDraggingElementRef = useRef<boolean>(false);
-  const dragStartElementPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStartElementRef = useRef<WhiteboardElement | null>(null);
+  const dragPreviewRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
 
   // In-place text input overlay
   const [textInput, setTextInput] = useState<{
@@ -208,9 +274,13 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       .filter((el) => !el.isDeleted)
       .sort((a, b) => a.zIndex - b.zIndex);
 
-    // Render active elements
+    // Render active elements (apply transient drag preview offset locally)
+    const activeDrag = dragPreviewRef.current;
     for (const el of sortedElements) {
       ctx.save();
+      if (activeDrag && activeDrag.id === el.id) {
+        ctx.translate(activeDrag.dx, activeDrag.dy);
+      }
       ctx.globalAlpha = el.opacity ?? 1;
       ctx.strokeStyle = el.strokeColor;
       ctx.lineWidth = el.strokeWidth;
@@ -319,19 +389,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         ctx.lineWidth = 1.5 / zoom;
         ctx.setLineDash([4 / zoom, 4 / zoom]);
 
-        let bounds = { x: sel.x - 6, y: sel.y - 6, w: (sel.width || 0) + 12, h: (sel.height || 0) + 12 };
-        if (sel.type === 'line' || sel.type === 'arrow') {
-          const x2 = sel.x2 ?? sel.x;
-          const y2 = sel.y2 ?? sel.y;
-          const minX = Math.min(sel.x, x2) - 6;
-          const minY = Math.min(sel.y, y2) - 6;
-          const maxX = Math.max(sel.x, x2) + 6;
-          const maxY = Math.max(sel.y, y2) + 6;
-          bounds = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-        } else if (sel.type === 'text') {
-          const textW = (sel.text?.length || 1) * (sel.fontSize || 18) * 0.65;
-          const textH = (sel.fontSize || 18) * 1.3;
-          bounds = { x: sel.x - 4, y: sel.y - textH - 2, w: textW + 8, h: textH + 8 };
+        const bounds = getElementBounds(sel);
+        if (activeDrag && activeDrag.id === sel.id) {
+          bounds.x += activeDrag.dx;
+          bounds.y += activeDrag.dy;
         }
 
         ctx.strokeRect(bounds.x, bounds.y, bounds.w, bounds.h);
@@ -499,7 +560,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       if (hit) {
         onSelectElement(hit.id);
         isDraggingElementRef.current = true;
-        dragStartElementPosRef.current = { x: hit.x, y: hit.y };
+        dragStartElementRef.current = {
+          ...hit,
+          ...(hit.points ? { points: hit.points.map((p) => ({ ...p })) } : {}),
+        };
+        dragPreviewRef.current = { id: hit.id, dx: 0, dy: 0 };
         startPointRef.current = canvasPt;
       } else {
         onSelectElement(null);
@@ -555,13 +620,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       return;
     }
 
-    if (isDraggingElementRef.current && selectedElementId) {
+    if (isDraggingElementRef.current && selectedElementId && dragStartElementRef.current) {
       const dx = canvasPt.x - startPointRef.current.x;
       const dy = canvasPt.y - startPointRef.current.y;
-      onUpdateElement(selectedElementId, {
-        x: Math.round(dragStartElementPosRef.current.x + dx),
-        y: Math.round(dragStartElementPosRef.current.y + dy),
-      });
+      dragPreviewRef.current = { id: dragStartElementRef.current.id, dx, dy };
+      scheduleRender();
       return;
     }
 
@@ -596,6 +659,15 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
     if (isDraggingElementRef.current) {
       isDraggingElementRef.current = false;
+      const startEl = dragStartElementRef.current;
+      const preview = dragPreviewRef.current;
+      dragStartElementRef.current = null;
+      dragPreviewRef.current = null;
+      if (startEl && preview && (Math.abs(preview.dx) >= 1 || Math.abs(preview.dy) >= 1)) {
+        onUpdateElement(startEl.id, buildTranslatedElementPatch(startEl, preview.dx, preview.dy));
+      } else {
+        scheduleRender();
+      }
       return;
     }
 
@@ -714,20 +786,19 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     e.preventDefault();
 
     if (e.ctrlKey || e.metaKey) {
-      // Pinch-zoom
+      // Pinch-zoom centered under cursor
       const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
+      const newZoom = Math.max(0.3, Math.min(3, zoom * zoomFactor));
 
-      setPan((prevPan) => {
-        const newZoom = Math.max(0.3, Math.min(3, zoom * zoomFactor));
-        return {
-          x: mouseX - (mouseX - prevPan.x) * (newZoom / zoom),
-          y: mouseY - (mouseY - prevPan.y) * (newZoom / zoom),
-        };
-      });
+      setZoom?.(newZoom);
+      setPan((prevPan) => ({
+        x: mouseX - (mouseX - prevPan.x) * (newZoom / zoom),
+        y: mouseY - (mouseY - prevPan.y) * (newZoom / zoom),
+      }));
     } else {
       // Pan
       setPan((prev) => ({

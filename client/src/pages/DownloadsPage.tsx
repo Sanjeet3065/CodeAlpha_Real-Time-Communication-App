@@ -137,7 +137,7 @@ export const DownloadsPage: React.FC = () => {
       setDownloadError(null);
       setFailedDownloadFile(null);
       setDownloadingId(file.id);
-      await fileApi.downloadMeetingFile(file.associatedMeetingCode, file.id, file.name);
+      await fileApi.downloadUserSharedFile(file.id, file.name);
     } catch (err: unknown) {
       if (mountedRef.current) {
         setDownloadError(err instanceof Error ? err.message : `Unable to download ${file.name}.`);

@@ -4,6 +4,7 @@
 
 import { fetchWithAuth, authStorage, ApiError } from './authApi.ts';
 import { sanitizeDownloadFilename } from '../utils/filename.ts';
+import { executeUploadXhr, XHR_NETWORK_ERROR_CODE } from '../utils/uploadXhr.ts';
 import type {
   SharedFile,
   ListMeetingFilesQuery,
@@ -26,6 +27,22 @@ async function parseFileResponse<T>(res: Response): Promise<T> {
     });
   }
   return (body?.data ?? body) as T;
+}
+
+async function saveDownloadedBlobResponse(res: Response, filename: string): Promise<void> {
+  const safeFilename = sanitizeDownloadFilename(filename);
+  const blob = await res.blob();
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = downloadUrl;
+  anchor.download = safeFilename;
+  anchor.rel = 'noopener noreferrer';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => {
+    window.URL.revokeObjectURL(downloadUrl);
+  }, 10_000);
 }
 
 export const fileApi = {
@@ -54,13 +71,15 @@ export const fileApi = {
    */
   async initPresignedUpload(
     meetingCode: string,
-    input: { filename: string; mimeType: string; sizeBytes: number }
+    input: { filename: string; mimeType: string; sizeBytes: number },
+    abortSignal?: AbortSignal
   ): Promise<PresignedUploadInitResponse> {
     const encoded = encodeURIComponent(meetingCode);
     const res = await fetchWithAuth(`${API_BASE_URL}/meetings/${encoded}/files/init-upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
+      ...(abortSignal ? { signal: abortSignal } : {}),
     });
     return parseFileResponse<PresignedUploadInitResponse>(res);
   },
@@ -71,7 +90,8 @@ export const fileApi = {
   async completePresignedUpload(
     meetingCode: string,
     fileId: string,
-    input?: { checksumSha256?: string }
+    input?: { checksumSha256?: string },
+    abortSignal?: AbortSignal
   ): Promise<SharedFile> {
     const encoded = encodeURIComponent(meetingCode);
     const encodedId = encodeURIComponent(fileId);
@@ -81,6 +101,7 @@ export const fileApi = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input || {}),
+        ...(abortSignal ? { signal: abortSignal } : {}),
       }
     );
     return parseFileResponse<SharedFile>(res);
@@ -98,208 +119,181 @@ export const fileApi = {
     onProgress?: (percent: number) => void,
     abortSignal?: AbortSignal
   ): Promise<SharedFile> {
+    if (abortSignal?.aborted) {
+      throw new Error('Upload aborted by user.');
+    }
+
     // 1. Initialize presigned upload
-    const initRes = await this.initPresignedUpload(meetingCode, {
-      filename: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      sizeBytes: file.size,
-    });
+    const initRes = await this.initPresignedUpload(
+      meetingCode,
+      {
+        filename: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+      },
+      abortSignal
+    );
 
-    // 2. Perform direct POST to storage URL with signed policy fields
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
+    const method = (initRes.method || 'POST').toUpperCase();
+    if (method !== 'POST' && method !== 'PUT') {
+      throw new ApiError({
+        status: 400,
+        code: 'INVALID_UPLOAD_METHOD',
+        message: 'Unsupported upload HTTP method.',
+        timestamp: new Date().toISOString(),
+      });
+    }
 
-      if (abortSignal) {
-        abortSignal.addEventListener('abort', () => {
-          xhr.abort();
-          reject(new Error('Upload aborted by user.'));
+    let isSafeUploadUrl = false;
+    try {
+      const baseOrigin =
+        typeof window !== 'undefined' && window.location?.origin
+          ? window.location.origin
+          : undefined;
+      const parsedUploadUrl = baseOrigin
+        ? new URL(initRes.uploadUrl, baseOrigin)
+        : new URL(initRes.uploadUrl);
+      const requireHttps =
+        typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      isSafeUploadUrl = requireHttps
+        ? parsedUploadUrl.protocol === 'https:'
+        : parsedUploadUrl.protocol === 'https:' || parsedUploadUrl.protocol === 'http:';
+    } catch {
+      isSafeUploadUrl = false;
+    }
+    if (!isSafeUploadUrl) {
+      throw new ApiError({
+        status: 400,
+        code: 'INVALID_UPLOAD_URL',
+        message: 'Blocked unsafe storage upload URL.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const formData = new FormData();
+    // Important: signed fields must precede file field for S3 POST policies
+    if (initRes.fields) {
+      for (const [key, value] of Object.entries(initRes.fields)) {
+        formData.append(key, value);
+      }
+    }
+    // Supabase Storage signed upload URLs expect PUT FormData with an unnamed binary field (''),
+    // whereas S3 Presigned POST expects POST FormData with field name 'file'.
+    const fileFieldName =
+      method === 'PUT' && initRes.uploadUrl.includes('/object/upload/sign/') ? '' : 'file';
+    formData.append(fileFieldName, file);
+
+    // 2. Perform direct POST/PUT to storage URL with signed policy fields
+    let xhrRes;
+    try {
+      xhrRes = await executeUploadXhr({
+        method,
+        url: initRes.uploadUrl,
+        formData,
+        onProgress,
+        abortSignal,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === XHR_NETWORK_ERROR_CODE) {
+        throw new ApiError({
+          status: 0,
+          code: 'STORAGE_NETWORK_ERROR',
+          message: 'Network error during direct storage upload.',
+          timestamp: new Date().toISOString(),
         });
       }
+      throw err;
+    }
 
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable && onProgress) {
-          const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
-          onProgress(percent);
-        }
-      };
+    if (xhrRes.status < 200 || xhrRes.status >= 300) {
+      throw new ApiError({
+        status: xhrRes.status,
+        code: 'STORAGE_UPLOAD_REJECTED',
+        message: `Storage upload rejected with status ${xhrRes.status}.`,
+        timestamp: new Date().toISOString(),
+      });
+    }
 
-      xhr.onload = () => {
-        // S3 Presigned POST returns 200 or 204 No Content on success
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(
-            new ApiError({
-              status: xhr.status,
-              code: 'STORAGE_UPLOAD_REJECTED',
-              message: `Storage upload rejected with status ${xhr.status}.`,
-              timestamp: new Date().toISOString(),
-            })
-          );
-        }
-      };
-
-      xhr.onerror = () => {
-        reject(
-          new ApiError({
-            status: 0,
-            code: 'STORAGE_NETWORK_ERROR',
-            message: 'Network error during direct storage upload.',
-            timestamp: new Date().toISOString(),
-          })
-        );
-      };
-
-      const method = (initRes.method || 'POST').toUpperCase();
-      if (method !== 'POST' && method !== 'PUT') {
-        reject(
-          new ApiError({
-            status: 400,
-            code: 'INVALID_UPLOAD_METHOD',
-            message: 'Unsupported upload HTTP method.',
-            timestamp: new Date().toISOString(),
-          })
-        );
-        return;
-      }
-
-      let isSafeUploadUrl = false;
-      try {
-        const baseOrigin =
-          typeof window !== 'undefined' && window.location?.origin
-            ? window.location.origin
-            : undefined;
-        const parsedUploadUrl = baseOrigin
-          ? new URL(initRes.uploadUrl, baseOrigin)
-          : new URL(initRes.uploadUrl);
-        const requireHttps =
-          typeof window !== 'undefined' && window.location?.protocol === 'https:';
-        isSafeUploadUrl = requireHttps
-          ? parsedUploadUrl.protocol === 'https:'
-          : parsedUploadUrl.protocol === 'https:' || parsedUploadUrl.protocol === 'http:';
-      } catch {
-        isSafeUploadUrl = false;
-      }
-      if (!isSafeUploadUrl) {
-        reject(
-          new ApiError({
-            status: 400,
-            code: 'INVALID_UPLOAD_URL',
-            message: 'Blocked unsafe storage upload URL.',
-            timestamp: new Date().toISOString(),
-          })
-        );
-        return;
-      }
-
-      xhr.open(method, initRes.uploadUrl, true);
-
-      const formData = new FormData();
-      // Important: signed fields must precede file field for S3 POST policies
-      if (initRes.fields) {
-        for (const [key, value] of Object.entries(initRes.fields)) {
-          formData.append(key, value);
-        }
-      }
-      // Supabase Storage signed upload URLs expect PUT FormData with an unnamed binary field (''),
-      // whereas S3 Presigned POST expects POST FormData with field name 'file'.
-      const fileFieldName =
-        method === 'PUT' && initRes.uploadUrl.includes('/object/upload/sign/') ? '' : 'file';
-      formData.append(fileFieldName, file);
-      xhr.send(formData);
-    });
+    if (abortSignal?.aborted) {
+      throw new Error('Upload aborted by user.');
+    }
 
     // 3. Complete and finalize upload on backend
-    return this.completePresignedUpload(meetingCode, initRes.fileId);
+    return this.completePresignedUpload(meetingCode, initRes.fileId, undefined, abortSignal);
   },
 
   /**
    * Direct multipart upload with real-time XHR progress tracking and abort support
    */
-  uploadMeetingFileDirect(
+  async uploadMeetingFileDirect(
     meetingCode: string,
     file: File,
     onProgress?: (percent: number) => void,
     abortSignal?: AbortSignal
   ): Promise<SharedFile> {
-    return new Promise((resolve, reject) => {
-      const encoded = encodeURIComponent(meetingCode);
-      const url = `${API_BASE_URL}/meetings/${encoded}/files/upload`;
-      const xhr = new XMLHttpRequest();
+    const encoded = encodeURIComponent(meetingCode);
+    const url = `${API_BASE_URL}/meetings/${encoded}/files/upload`;
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
+      'X-CSRF-Protection': '1',
+    };
+    const token = authStorage.getAccessToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
 
-      if (abortSignal) {
-        abortSignal.addEventListener('abort', () => {
-          xhr.abort();
-          reject(new Error('Upload aborted by user.'));
+    const formData = new FormData();
+    formData.append('file', file);
+
+    let xhrRes;
+    try {
+      xhrRes = await executeUploadXhr({
+        method: 'POST',
+        url,
+        formData,
+        withCredentials: true,
+        headers,
+        onProgress,
+        abortSignal,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === XHR_NETWORK_ERROR_CODE) {
+        throw new ApiError({
+          status: 0,
+          code: 'NETWORK_ERROR',
+          message: 'Network error during file upload.',
+          timestamp: new Date().toISOString(),
         });
       }
+      throw err;
+    }
 
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable && onProgress) {
-          const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
-          onProgress(percent);
-        }
-      };
-
-      xhr.onload = () => {
-        try {
-          const data = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve((data.data || data) as SharedFile);
-          } else {
-            reject(
-              new ApiError({
-                status: data.status || xhr.status,
-                code: data.code || 'UPLOAD_FAILED',
-                message: data.message || `Upload failed with status ${xhr.status}`,
-                timestamp: data.timestamp || new Date().toISOString(),
-              })
-            );
-          }
-        } catch {
-          reject(
-            new ApiError({
-              status: xhr.status,
-              code: 'PARSE_ERROR',
-              message: 'Failed to parse upload response.',
-              timestamp: new Date().toISOString(),
-            })
-          );
-        }
-      };
-
-      xhr.onerror = () => {
-        reject(
-          new ApiError({
-            status: 0,
-            code: 'NETWORK_ERROR',
-            message: 'Network error during file upload.',
-            timestamp: new Date().toISOString(),
-          })
-        );
-      };
-
-      xhr.open('POST', url, true);
-      xhr.withCredentials = true;
-
-      // Include Bearer token
-      const token = authStorage.getAccessToken();
-      if (token) {
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    try {
+      const data = JSON.parse(xhrRes.responseText || '{}');
+      if (xhrRes.status >= 200 && xhrRes.status < 300) {
+        return (data.data || data) as SharedFile;
       }
-
-      // Include CSRF headers
-      xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-      xhr.setRequestHeader('X-CSRF-Protection', '1');
-
-      const formData = new FormData();
-      formData.append('file', file);
-      xhr.send(formData);
-    });
+      throw new ApiError({
+        status: data.status || xhrRes.status,
+        code: data.code || 'UPLOAD_FAILED',
+        message: data.message || `Upload failed with status ${xhrRes.status}`,
+        timestamp: data.timestamp || new Date().toISOString(),
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
+      throw new ApiError({
+        status: xhrRes.status,
+        code: 'PARSE_ERROR',
+        message: 'Failed to parse upload response.',
+        timestamp: new Date().toISOString(),
+      });
+    }
   },
 
   /**
-   * Securely download a file and trigger browser save
+   * Securely download a meeting file and trigger browser save
    */
   async downloadMeetingFile(
     meetingCode: string,
@@ -318,19 +312,26 @@ export const fileApi = {
       throw await parseFileResponse(res);
     }
 
-    const safeFilename = sanitizeDownloadFilename(filename);
-    const blob = await res.blob();
-    const downloadUrl = window.URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = downloadUrl;
-    anchor.download = safeFilename;
-    anchor.rel = 'noopener noreferrer';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    window.setTimeout(() => {
-      window.URL.revokeObjectURL(downloadUrl);
-    }, 10_000);
+    await saveDownloadedBlobResponse(res, filename);
+  },
+
+  /**
+   * Securely download a previously saved file from the user's Downloads hub
+   * (works even after the original meeting has ended or expired).
+   */
+  async downloadUserSharedFile(fileId: string, filename: string): Promise<void> {
+    const encodedId = encodeURIComponent(fileId);
+    const url = `${API_BASE_URL}/users/me/shared-files/${encodedId}/download`;
+
+    const res = await fetchWithAuth(url, {
+      method: 'GET',
+    });
+
+    if (!res.ok) {
+      throw await parseFileResponse(res);
+    }
+
+    await saveDownloadedBlobResponse(res, filename);
   },
 
   /**

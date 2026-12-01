@@ -45,6 +45,24 @@ interface FilterColumnRule {
   transform?: (val: string) => string;
 }
 
+const SUPABASE_PAGE_SIZE = 1000;
+
+async function fetchAllSupabaseRows(buildQuery: () => any): Promise<any[]> {
+  const rows: any[] = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await buildQuery()
+      .order('id', { ascending: true })
+      .range(offset, offset + SUPABASE_PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < SUPABASE_PAGE_SIZE) break;
+    offset += SUPABASE_PAGE_SIZE;
+  }
+  return rows;
+}
+
 function createFilteredSupabaseLoader(
   table: string,
   mapRow: (row: any) => PlainDoc,
@@ -53,16 +71,17 @@ function createFilteredSupabaseLoader(
 ): (filter: PlainDoc) => Promise<PlainDoc[]> {
   return async (filter: PlainDoc) => {
     const sb = getSupabase();
-    let query: any = sb.from(table).select('*');
-    for (const rule of rules) {
-      const rawVal = extractScalarEq(filter, rule.field);
-      if (rawVal !== undefined) {
-        query = query.eq(rule.column, rule.transform ? rule.transform(rawVal) : rawVal);
+    const data = await fetchAllSupabaseRows(() => {
+      let query: any = sb.from(table).select('*');
+      for (const rule of rules) {
+        const rawVal = extractScalarEq(filter, rule.field);
+        if (rawVal !== undefined) {
+          query = query.eq(rule.column, rule.transform ? rule.transform(rawVal) : rawVal);
+        }
       }
-    }
-    const { data, error } = await query;
-    if (error) throw error;
-    const rows = postFilter ? (data || []).filter(postFilter) : data || [];
+      return query;
+    });
+    const rows = postFilter ? data.filter(postFilter) : data;
     return rows.map(mapRow);
   };
 }
@@ -205,25 +224,24 @@ export const userAdapter: TableAdapter = {
   uniqueFields: [['email']],
   async loadAll() {
     const sb = getSupabase();
-    const [{ data: users, error: uErr }, { data: prefs, error: pErr }] = await Promise.all([
-      sb.from('users').select('*'),
-      sb.from('user_preferences').select('*'),
+    const [users, prefs] = await Promise.all([
+      fetchAllSupabaseRows(() => sb.from('users').select('*')),
+      fetchAllSupabaseRows(() => sb.from('user_preferences').select('*')),
     ]);
-    if (uErr) throw uErr;
-    if (pErr) throw pErr;
-    const prefByUser = new Map<string, any>((prefs || []).map((p) => [p.user_id, p]));
-    return (users || []).map((u) => mapUserRowToDoc(u, prefByUser.get(u.id)));
+    const prefByUser = new Map<string, any>(prefs.map((p) => [p.user_id, p]));
+    return users.map((u) => mapUserRowToDoc(u, prefByUser.get(u.id)));
   },
   async loadFiltered(filter: PlainDoc) {
     const sb = getSupabase();
     const idEq = extractScalarEq(filter, '_id');
     const emailEq = extractScalarEq(filter, 'email');
-    let query: any = sb.from('users').select('*');
-    if (idEq) query = query.eq('id', toPgUuid(idEq));
-    if (emailEq) query = query.eq('email', emailEq.toLowerCase().trim());
-    const { data: users, error: uErr } = await query;
-    if (uErr) throw uErr;
-    if (!users || users.length === 0) return [];
+    const users = await fetchAllSupabaseRows(() => {
+      let query: any = sb.from('users').select('*');
+      if (idEq) query = query.eq('id', toPgUuid(idEq));
+      if (emailEq) query = query.eq('email', emailEq.toLowerCase().trim());
+      return query;
+    });
+    if (users.length === 0) return [];
     const uuids = users.map((u: any) => u.id);
     const { data: prefs, error: pErr } = await sb
       .from('user_preferences')
@@ -401,9 +419,8 @@ export const userPreferencesAdapter: TableAdapter = {
   uniqueFields: [['userId']],
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('user_preferences').select('*');
-    if (error) throw error;
-    return (data || []).filter((r) => Boolean(safeJsonParse(r.audio_input_device))).map(mapPrefRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('user_preferences').select('*'));
+    return data.filter((r) => Boolean(safeJsonParse(r.audio_input_device))).map(mapPrefRowToDoc);
   },
   async insert(doc) {
     return this.replace(doc);
@@ -454,7 +471,24 @@ export const userPreferencesAdapter: TableAdapter = {
   },
   async remove(id) {
     const sb = getSupabase();
-    const { error } = await sb.from('user_preferences').delete().eq('id', toPgUuid(id));
+    const uuid = toPgUuid(id);
+    const { data: existing, error: readErr } = await sb
+      .from('user_preferences')
+      .select('id, video_input_device')
+      .eq('id', uuid)
+      .maybeSingle();
+    if (readErr) throw readErr;
+    if (!existing) return;
+    // Preserve shared user_preferences row if user metadata still resides in video_input_device
+    if (existing.video_input_device) {
+      const { error } = await sb
+        .from('user_preferences')
+        .update({ audio_input_device: null, updated_at: new Date().toISOString() })
+        .eq('id', uuid);
+      if (error) throw error;
+      return;
+    }
+    const { error } = await sb.from('user_preferences').delete().eq('id', uuid);
     if (error) throw error;
   },
 };
@@ -462,7 +496,7 @@ export const userPreferencesAdapter: TableAdapter = {
 // ---------------------------------------------------------------------------
 // 3. AuthSession <-> public.auth_sessions
 // ---------------------------------------------------------------------------
-function mapSessionRowToDoc(row: any): PlainDoc {
+export function mapSessionRowToDoc(row: any): PlainDoc {
   const uaMeta = reviveDatesDeep(safeJsonParse(row.user_agent));
   const isValid = uaMeta?.isValid !== undefined ? Boolean(uaMeta.isValid) : row.revoked_at === null;
   return {
@@ -473,7 +507,13 @@ function mapSessionRowToDoc(row: any): PlainDoc {
     userAgent: uaMeta ? uaMeta.userAgent : row.user_agent || 'Unknown',
     ipAddress: row.ip_address || 'Unknown',
     isValid,
-    rotatedAt: uaMeta?.rotatedAt ?? (row.revoked_at ? new Date(row.revoked_at) : null),
+    rotatedAt: uaMeta
+      ? uaMeta.rotatedAt
+        ? new Date(uaMeta.rotatedAt)
+        : null
+      : row.revoked_at
+        ? new Date(row.revoked_at)
+        : null,
     expiresAt: new Date(row.expires_at),
     createdAt: new Date(row.created_at),
   };
@@ -484,9 +524,8 @@ export const authSessionAdapter: TableAdapter = {
   uniqueFields: [['refreshTokenHash']],
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('auth_sessions').select('*');
-    if (error) throw error;
-    return (data || []).map(mapSessionRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('auth_sessions').select('*'));
+    return data.map(mapSessionRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -664,9 +703,8 @@ export const meetingAdapter: TableAdapter = {
   uniqueFields: [['meetingCode']],
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('meetings').select('*');
-    if (error) throw error;
-    return (data || []).map(mapMeetingRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('meetings').select('*'));
+    return data.map(mapMeetingRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -698,7 +736,7 @@ export const meetingAdapter: TableAdapter = {
 // ---------------------------------------------------------------------------
 // 5. MeetingParticipant <-> public.meeting_participants
 // ---------------------------------------------------------------------------
-function mapParticipantRowToDoc(row: any): PlainDoc {
+export function mapParticipantRowToDoc(row: any): PlainDoc {
   const meta = reviveDatesDeep(safeJsonParse(row.guest_name) || {});
   const fallbackStatus = String(row.status || 'waiting').toUpperCase();
   return {
@@ -714,7 +752,13 @@ function mapParticipantRowToDoc(row: any): PlainDoc {
     admissionSessionId: meta.admissionSessionId ?? null,
     requestedAt: meta.requestedAt ?? new Date(row.joined_at),
     admittedAt: meta.admittedAt ?? null,
-    joinedAt: meta.joinedAt ?? (row.joined_at ? new Date(row.joined_at) : null),
+    joinedAt: Object.prototype.hasOwnProperty.call(meta, 'joinedAt')
+      ? meta.joinedAt
+        ? new Date(meta.joinedAt)
+        : null
+      : row.joined_at
+        ? new Date(row.joined_at)
+        : null,
     leftAt: row.left_at ? new Date(row.left_at) : meta.leftAt ?? null,
     decidedBy: meta.decidedBy ? toObjId(meta.decidedBy) : null,
     decidedAt: meta.decidedAt ?? null,
@@ -728,7 +772,7 @@ function mapParticipantRowToDoc(row: any): PlainDoc {
   };
 }
 
-function buildParticipantPgRow(doc: PlainDoc) {
+export function buildParticipantPgRow(doc: PlainDoc) {
   const uuid = toPgUuid(doc._id);
   const now = new Date();
   const guestJson = JSON.stringify(
@@ -772,9 +816,8 @@ export const participantAdapter: TableAdapter = {
   uniqueFields: [['meetingId', 'userId']],
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('meeting_participants').select('*');
-    if (error) throw error;
-    return (data || []).map(mapParticipantRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('meeting_participants').select('*'));
+    return data.map(mapParticipantRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -826,9 +869,8 @@ export const chatMessageAdapter: TableAdapter = {
   kind: 'supabase',
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('chat_messages').select('*');
-    if (error) throw error;
-    return (data || []).map(mapChatRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('chat_messages').select('*'));
+    return data.map(mapChatRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -883,7 +925,7 @@ export const chatMessageAdapter: TableAdapter = {
 // ---------------------------------------------------------------------------
 // 7. SharedFile <-> public.shared_files
 // ---------------------------------------------------------------------------
-function mapSharedFileRowToDoc(row: any): PlainDoc {
+export function mapSharedFileRowToDoc(row: any): PlainDoc {
   const meta = reviveDatesDeep(safeJsonParse(row.storage_path) || { storageKey: row.storage_path });
   return {
     _id: toObjId(fromPgUuid(row.id)),
@@ -912,12 +954,18 @@ function mapSharedFileRowToDoc(row: any): PlainDoc {
     isDeleted: Boolean(row.is_deleted),
     deletedAt: meta.deletedAt ?? null,
     deletedBy: meta.deletedBy ? toObjId(meta.deletedBy) : null,
+    savedByUserIds: Array.isArray(meta.savedByUserIds)
+      ? meta.savedByUserIds.map((id: any) => toObjId(id))
+      : [],
+    removedFromDownloadsByUserIds: Array.isArray(meta.removedFromDownloadsByUserIds)
+      ? meta.removedFromDownloadsByUserIds.map((id: any) => toObjId(id))
+      : [],
     createdAt: new Date(row.created_at),
     updatedAt: meta.updatedAt ?? new Date(row.created_at),
   };
 }
 
-function buildSharedFilePgRow(doc: PlainDoc) {
+export function buildSharedFilePgRow(doc: PlainDoc) {
   const storageJson = JSON.stringify(
     toJsonSafe({
       storageKey: doc.storageKey,
@@ -938,6 +986,10 @@ function buildSharedFilePgRow(doc: PlainDoc) {
       cleanupLastError: doc.cleanupLastError ?? null,
       deletedAt: doc.deletedAt ?? null,
       deletedBy: doc.deletedBy ?? null,
+      savedByUserIds: Array.isArray(doc.savedByUserIds) ? doc.savedByUserIds : [],
+      removedFromDownloadsByUserIds: Array.isArray(doc.removedFromDownloadsByUserIds)
+        ? doc.removedFromDownloadsByUserIds
+        : [],
       updatedAt: new Date(),
     })
   );
@@ -959,9 +1011,8 @@ export const sharedFileAdapter: TableAdapter = {
   kind: 'supabase',
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('shared_files').select('*');
-    if (error) throw error;
-    return (data || []).map(mapSharedFileRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('shared_files').select('*'));
+    return data.map(mapSharedFileRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -1038,9 +1089,8 @@ export const whiteboardAdapter: TableAdapter = {
   uniqueFields: [['meetingId']],
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('whiteboards').select('*');
-    if (error) throw error;
-    return (data || []).map(mapWhiteboardRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('whiteboards').select('*'));
+    return data.map(mapWhiteboardRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -1093,9 +1143,8 @@ export const whiteboardOpAdapter: TableAdapter = {
   kind: 'supabase',
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('whiteboard_operations').select('*');
-    if (error) throw error;
-    return (data || []).map(mapWhiteboardOpRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('whiteboard_operations').select('*'));
+    return data.map(mapWhiteboardOpRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -1192,9 +1241,8 @@ export const notificationAdapter: TableAdapter = {
   kind: 'supabase',
   async loadAll() {
     const sb = getSupabase();
-    const { data, error } = await sb.from('notifications').select('*');
-    if (error) throw error;
-    return (data || []).map(mapNotificationRowToDoc);
+    const data = await fetchAllSupabaseRows(() => sb.from('notifications').select('*'));
+    return data.map(mapNotificationRowToDoc);
   },
   async insert(doc) {
     const sb = getSupabase();
@@ -1389,41 +1437,47 @@ function createSupabaseOperationalAdapter(cfg: OperationalAdapterConfig): TableA
     uniqueFields: cfg.uniqueFields,
     async loadAll() {
       const sb = getSupabase();
-      let query: any = sb.from(cfg.tableName).select('*');
-      if (cfg.fixedKindFilter) {
-        query = query.eq(cfg.fixedKindFilter.column, cfg.fixedKindFilter.value);
-      }
-      const { data, error } = await query;
-      if (error) {
+      try {
+        const data = await fetchAllSupabaseRows(() => {
+          let query: any = sb.from(cfg.tableName).select('*');
+          if (cfg.fixedKindFilter) {
+            query = query.eq(cfg.fixedKindFilter.column, cfg.fixedKindFilter.value);
+          }
+          return query;
+        });
+        return data.map(cfg.fromRow);
+      } catch (error: any) {
         if (isTableMissingInSchemaCache(error)) {
           warnMissingOperationalTableOnce(cfg.tableName);
           return fallback.loadAll();
         }
         throw error;
       }
-      return (data || []).map(cfg.fromRow);
     },
     async loadFiltered(filter: PlainDoc) {
       const sb = getSupabase();
-      let query: any = sb.from(cfg.tableName).select('*');
-      if (cfg.fixedKindFilter) {
-        query = query.eq(cfg.fixedKindFilter.column, cfg.fixedKindFilter.value);
-      }
-      if (cfg.buildFilteredQuery) {
-        query = cfg.buildFilteredQuery(query, filter);
-      } else {
-        const idEq = extractScalarEq(filter, '_id');
-        if (idEq) query = query.eq('id', idEq);
-      }
-      const { data, error } = await query;
-      if (error) {
+      try {
+        const data = await fetchAllSupabaseRows(() => {
+          let query: any = sb.from(cfg.tableName).select('*');
+          if (cfg.fixedKindFilter) {
+            query = query.eq(cfg.fixedKindFilter.column, cfg.fixedKindFilter.value);
+          }
+          if (cfg.buildFilteredQuery) {
+            query = cfg.buildFilteredQuery(query, filter);
+          } else {
+            const idEq = extractScalarEq(filter, '_id');
+            if (idEq) query = query.eq('id', idEq);
+          }
+          return query;
+        });
+        return data.map(cfg.fromRow);
+      } catch (error: any) {
         if (isTableMissingInSchemaCache(error)) {
           warnMissingOperationalTableOnce(cfg.tableName);
           return fallback.loadAll();
         }
         throw error;
       }
-      return (data || []).map(cfg.fromRow);
     },
     async insert(doc) {
       const sb = getSupabase();

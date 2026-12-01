@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
+import { isHex24 } from '../config/supabase.js';
 import type { TableAdapter } from './supabaseMappers.js';
+
+function normalizeCacheIdKey(rawId: unknown): string {
+  const str = String(rawId ?? '');
+  return isHex24(str) ? str.toLowerCase() : str;
+}
 
 export type PlainDoc = Record<string, any>;
 
@@ -141,7 +147,7 @@ function narrowSnapshotByScalarEquality(
 
   const rawId = filter._id;
   if (isStringOrObjectId(rawId)) {
-    const hit = byId.get(String(rawId));
+    const hit = byId.get(normalizeCacheIdKey(rawId));
     return hit ? [cloneCachedDocValue(hit)] : [];
   }
 
@@ -244,7 +250,7 @@ export function createCachedTableAdapter(
     byId.clear();
     for (const d of docs) {
       if (d._id !== undefined && d._id !== null) {
-        byId.set(String(d._id), d);
+        byId.set(normalizeCacheIdKey(d._id), d);
       }
     }
   };
@@ -252,9 +258,10 @@ export function createCachedTableAdapter(
   const upsertIntoSnapshot = (doc: PlainDoc) => {
     if (snapshot === null || bypassedForSize) return;
     const cloned = cloneCachedDocValue(doc);
-    const idKey = cloned._id !== undefined && cloned._id !== null ? String(cloned._id) : null;
+    const idKey =
+      cloned._id !== undefined && cloned._id !== null ? normalizeCacheIdKey(cloned._id) : null;
     if (idKey) {
-      const idx = snapshot.findIndex((item) => String(item._id) === idKey);
+      const idx = snapshot.findIndex((item) => normalizeCacheIdKey(item._id) === idKey);
       if (idx >= 0) {
         snapshot[idx] = cloned;
       } else {
@@ -276,8 +283,8 @@ export function createCachedTableAdapter(
 
   const removeFromSnapshot = (id: unknown) => {
     if (snapshot === null || bypassedForSize) return;
-    const idKey = String(id);
-    const next = snapshot.filter((item) => String(item._id) !== idKey);
+    const idKey = normalizeCacheIdKey(id);
+    const next = snapshot.filter((item) => normalizeCacheIdKey(item._id) !== idKey);
     snapshot = next;
     byId.delete(idKey);
     loadedAt = Date.now();

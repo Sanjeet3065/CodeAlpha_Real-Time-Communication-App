@@ -30,17 +30,28 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     Boolean(meeting.settings.allowParticipantWhiteboard)
   );
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
+  const meetingRef = useRef(meeting);
+  meetingRef.current = meeting;
 
+  // Reset editable draft fields strictly when transitioning closed -> open so live
+  // participant/lock socket updates do not overwrite uncommitted host edits.
   useEffect(() => {
-    if (isOpen) {
-      setTitle(meeting.title);
-      setWaitingRoomEnabled(meeting.settings.waitingRoomEnabled);
-      setAllowCoHostAdmit(meeting.settings.allowCoHostAdmit);
-      setAllowCoHostRemove(meeting.settings.allowCoHostRemove);
-      setAllowCoHostLock(meeting.settings.allowCoHostLock);
-      setAllowParticipantWhiteboard(Boolean(meeting.settings.allowParticipantWhiteboard));
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
     }
-  }, [isOpen, meeting]);
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const current = meetingRef.current;
+      setTitle(current.title);
+      setWaitingRoomEnabled(current.settings.waitingRoomEnabled);
+      setAllowCoHostAdmit(current.settings.allowCoHostAdmit);
+      setAllowCoHostRemove(current.settings.allowCoHostRemove);
+      setAllowCoHostLock(current.settings.allowCoHostLock);
+      setAllowParticipantWhiteboard(Boolean(current.settings.allowParticipantWhiteboard));
+    }
+  }, [isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

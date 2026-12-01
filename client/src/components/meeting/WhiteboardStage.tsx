@@ -149,7 +149,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     <section
       aria-label="Collaborative Whiteboard Stage"
       data-whiteboard-stage="true"
-      className="flex-1 flex flex-col h-full w-full min-h-[500px] max-h-[calc(100vh-140px)] rounded-2xl bg-[#111316] border border-white/10 shadow-2xl overflow-hidden relative"
+      className="flex-1 flex flex-col h-full w-full min-h-0 sm:min-h-[420px] max-h-[calc(100dvh-120px)] rounded-2xl bg-[#111316] border border-white/10 shadow-2xl overflow-hidden relative"
     >
       {/* Whiteboard Header */}
       <header className="flex items-center justify-between px-3.5 py-2.5 bg-[#1C1F24]/80 border-b border-white/10 z-20">
@@ -292,6 +292,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           strokeWidth={whiteboard.strokeWidth}
           fontSize={whiteboard.fontSize}
           zoom={whiteboard.zoom}
+          setZoom={whiteboard.setZoom}
           pan={whiteboard.pan}
           setPan={whiteboard.setPan}
           selectedElementId={whiteboard.selectedElementId}

@@ -385,8 +385,6 @@ export class FileService {
 
     await this.assertMeetingFileQuotaAvailable(meeting._id);
 
-    await this.assertMeetingFileQuotaAvailable(meeting._id);
-
     const { ext, normalizedMime, sanitizedName } = this.validateFileSecurity(
       input.filename,
       input.mimeType,
@@ -697,6 +695,21 @@ export class FileService {
     return { files, hasMore, nextCursor };
   }
 
+  private async streamFileDownload(
+    file: InstanceType<typeof SharedFile>,
+    meetingMeta: { meetingCode: string; meetingTitle: string }
+  ): Promise<FileDownloadResult> {
+    const fileDto = toSharedFileDto(file, meetingMeta);
+    const download = await this.storageProvider.downloadStream(file.storageKey, file.versionId || undefined);
+    return {
+      file: fileDto,
+      stream: download.stream,
+      filename: file.sanitizedFilename,
+      contentType: file.mimeType || download.contentType,
+      contentLength: file.sizeBytes || download.contentLength,
+    };
+  }
+
   /**
    * Retrieves file metadata and generates secure streaming/presigned download.
    */
@@ -747,21 +760,66 @@ export class FileService {
       // Non-fatal: do not block the file stream if tracking update encounters a transient issue
     });
 
-    const fileDto = toSharedFileDto(file, {
+    // Always stream file download through the backend to enforce participant admission in real-time (DEF-13-05)
+    // Downloads target the verified, immutable versionId (DEF-13-10)
+    return this.streamFileDownload(file, {
       meetingCode: meeting.meetingCode,
       meetingTitle: meeting.title,
     });
+  }
 
-    // Always stream file download through the backend to enforce participant admission in real-time (DEF-13-05)
-    // Downloads target the verified, immutable versionId (DEF-13-10)
-    const download = await this.storageProvider.downloadStream(file.storageKey, file.versionId || undefined);
-    return {
-      file: fileDto,
-      stream: download.stream,
-      filename: file.sanitizedFilename,
-      contentType: file.mimeType || download.contentType,
-      contentLength: file.sizeBytes || download.contentLength,
-    };
+  /**
+   * Downloads a file previously saved by an admitted participant, allowing retrieval
+   * from Downloads Hub even after the original meeting has ended or expired.
+   */
+  public async getSavedFileForDownload(
+    userId: string,
+    fileId: string
+  ): Promise<FileDownloadResult> {
+    this.assertFileSharingEnabled();
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(fileId)) {
+      throw new BadRequestError('Invalid file identifier.', 'INVALID_IDENTIFIER');
+    }
+
+    const rateLimitKey = `connectly:rl:file:download:user:${userId}`;
+    const allowed = await this.redisService.checkRateLimit(
+      rateLimitKey,
+      FILE_DOWNLOAD_RATE_LIMIT_WINDOW_MS,
+      FILE_DOWNLOAD_RATE_LIMIT_MAX_DOWNLOADS
+    );
+    if (!allowed) {
+      throw new AppError('Download rate limit exceeded. Please slow down.', 429, 'RATE_LIMIT_EXCEEDED');
+    }
+
+    const userObjId = new Types.ObjectId(userId);
+    const file = await SharedFile.findOne({
+      _id: new Types.ObjectId(fileId),
+      isDeleted: false,
+      status: 'AVAILABLE',
+      savedByUserIds: userObjId,
+      removedFromDownloadsByUserIds: { $ne: userObjId },
+    });
+
+    if (!file) {
+      throw new NotFoundError('File not found or no longer available.', 'FILE_NOT_FOUND');
+    }
+
+    // Verify user was an admitted participant of the associated meeting (never allow removed/rejected callers)
+    const membership = await MeetingParticipant.findOne({
+      meetingId: file.meetingId,
+      userId: userObjId,
+      admissionStatus: 'ADMITTED',
+    }).select('_id');
+
+    if (!membership) {
+      throw new ForbiddenError('You are not authorized to download this file.', 'FORBIDDEN');
+    }
+
+    const meeting = await Meeting.findById(file.meetingId).select('meetingCode title');
+    return this.streamFileDownload(file, {
+      meetingCode: meeting?.meetingCode || 'cly-000-000',
+      meetingTitle: meeting?.title || 'Meeting Session',
+    });
   }
 
   /**
