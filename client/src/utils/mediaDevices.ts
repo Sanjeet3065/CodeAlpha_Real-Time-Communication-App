@@ -294,10 +294,12 @@ export interface AdaptiveMediaPublishProfile {
   videoEncoding: {
     maxBitrate: number;
     maxFramerate: number;
+    priority: RTCPriorityType;
   };
   screenShareEncoding: {
     maxBitrate: number;
     maxFramerate: number;
+    priority: RTCPriorityType;
   };
   degradationPreference: 'maintain-framerate';
   videoCodec: 'vp8';
@@ -305,6 +307,10 @@ export interface AdaptiveMediaPublishProfile {
   dtx: true;
   red: true;
   stopMicTrackOnMute: false;
+  audioPriority: RTCPriorityType;
+  audioCaptureLatencySec: number;
+  audioPlayoutDelaySec: number;
+  videoPlayoutDelaySec: number;
 }
 
 export function isMobileClient(userAgent?: string): boolean {
@@ -349,11 +355,12 @@ export function getAdaptiveMediaPublishProfile(userAgent?: string): AdaptiveMedi
     subscriberAllowPause: false,
     cameraFrameRate: getPreferredCameraFrameRate(userAgent),
     videoEncoding: mobile
-      ? { maxBitrate: 550_000, maxFramerate: 24 }
-      : { maxBitrate: 850_000, maxFramerate: 24 },
+      ? { maxBitrate: 550_000, maxFramerate: 24, priority: 'medium' }
+      : { maxBitrate: 850_000, maxFramerate: 24, priority: 'medium' },
     screenShareEncoding: {
       maxBitrate: 1_200_000,
       maxFramerate: 15,
+      priority: 'low',
     },
     degradationPreference: 'maintain-framerate',
     videoCodec: 'vp8',
@@ -361,5 +368,9 @@ export function getAdaptiveMediaPublishProfile(userAgent?: string): AdaptiveMedi
     dtx: true,
     red: true,
     stopMicTrackOnMute: false,
+    audioPriority: 'high',
+    audioCaptureLatencySec: 0.01,
+    audioPlayoutDelaySec: 0.04,
+    videoPlayoutDelaySec: 0.08,
   };
 }

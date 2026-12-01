@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ConnectionState, DisconnectReason, RoomEvent } from 'livekit-client';
 import {
+  applyLowLatencyReceiverHint,
   LiveKitRoomController,
   type LiveKitEventListener,
   type LiveKitRoomLike,
@@ -336,5 +337,93 @@ describe('Phase 09 Frontend LiveKitRoomController Lifecycle & Resilience Suite',
     room2.emit(RoomEvent.Disconnected, DisconnectReason.ROOM_CLOSED);
     assert.strictEqual(c2.getSnapshot().status, 'meeting_ended');
     assert.strictEqual(c2.getSnapshot().errorCode, 'LIVEKIT_MEETING_ENDED');
+  });
+
+  it('8. Applies low-latency receiver hints on subscribed audio/camera tracks and skips screen_share', () => {
+    const audioDelays: number[] = [];
+    const audioReceiver = { jitterBufferTarget: null as number | null };
+    applyLowLatencyReceiverHint(
+      {
+        kind: 'audio',
+        setPlayoutDelay: (d: number) => audioDelays.push(d),
+        receiver: audioReceiver,
+      },
+      'microphone'
+    );
+    assert.deepStrictEqual(audioDelays, [0.04]);
+    assert.strictEqual(audioReceiver.jitterBufferTarget, 40);
+
+    const camDelays: number[] = [];
+    const camReceiver = { jitterBufferTarget: null as number | null };
+    applyLowLatencyReceiverHint(
+      {
+        kind: 'video',
+        setPlayoutDelay: (d: number) => camDelays.push(d),
+        receiver: camReceiver,
+      },
+      'camera'
+    );
+    assert.deepStrictEqual(camDelays, [0.08]);
+    assert.strictEqual(camReceiver.jitterBufferTarget, 80);
+
+    const screenDelays: number[] = [];
+    applyLowLatencyReceiverHint(
+      {
+        kind: 'video',
+        setPlayoutDelay: (d: number) => screenDelays.push(d),
+      },
+      'screen_share'
+    );
+    assert.deepStrictEqual(screenDelays, []);
+  });
+
+  it('9. Starts microphone and camera publishing concurrently on initial connect', async () => {
+    const events: string[] = [];
+    let resolveMic!: () => void;
+    let resolveCam!: () => void;
+
+    const room = new ControllableRoom();
+    (room as unknown as LiveKitRoomLike).localParticipant = {
+      identity: VALID_BUNDLE.participantIdentity,
+      setMicrophoneEnabled: async () => {
+        events.push('mic_start');
+        await new Promise<void>((r) => {
+          resolveMic = r;
+        });
+        events.push('mic_done');
+      },
+      setCameraEnabled: async () => {
+        events.push('cam_start');
+        await new Promise<void>((r) => {
+          resolveCam = r;
+        });
+        events.push('cam_done');
+      },
+    };
+
+    const controller = new LiveKitRoomController({
+      meetingCode: 'cly-abc-123',
+      initialMedia: { micEnabled: true, cameraEnabled: true },
+      fetchToken: async () => VALID_BUNDLE,
+      createRoom: () => room,
+    });
+
+    const connectPromise = controller.connect();
+    // Wait a couple ticks for room.connect() to finish and start initial media
+    for (let i = 0; i < 6 && events.length < 2; i += 1) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+
+    assert.deepStrictEqual(
+      events,
+      ['mic_start', 'cam_start'],
+      'Camera publish must start immediately without waiting for mic publish to finish'
+    );
+
+    resolveMic();
+    resolveCam();
+    await connectPromise;
+    assert.strictEqual(events.includes('mic_done') && events.includes('cam_done'), true);
+    await controller.dispose();
   });
 });

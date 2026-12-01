@@ -129,4 +129,39 @@ describe('Video Playback Auto-Resume Utility', () => {
     assert.strictEqual(el.srcObject, null);
     assert.strictEqual(el.listenerCount(), 0);
   });
+
+  it('recovers from waiting stalls and keeps auto-resuming past 4 pauses without leaving timers dangling', async () => {
+    const el = createMockVideoElement();
+    const track: AttachableMediaTrack = {
+      sid: 'TR_WAIT',
+      kind: 'video',
+      attach(target?: HTMLMediaElement) {
+        if (target) {
+          target.srcObject = { id: 'stream-wait' } as unknown as MediaProvider;
+        }
+        return target ?? (el as unknown as HTMLMediaElement);
+      },
+      detach(target?: HTMLMediaElement) {
+        return target ?? (el as unknown as HTMLMediaElement);
+      },
+    };
+
+    const cleanup = attachMaintainVideoPlayback(track, el as unknown as HTMLVideoElement);
+    const initialCalls = el.getPlayCalls();
+
+    el.paused = true;
+    el.emit('waiting');
+    assert.strictEqual(el.getPlayCalls(), initialCalls + 1);
+    assert.strictEqual(el.paused, false);
+
+    // Burst 5 transient pauses — first 4 resume immediately, 5th schedules delayed recovery
+    for (let i = 0; i < 5; i += 1) {
+      el.paused = true;
+      el.emit('pause');
+    }
+    assert.ok(el.getPlayCalls() >= initialCalls + 5);
+
+    cleanup();
+    assert.strictEqual(el.listenerCount(), 0);
+  });
 });

@@ -167,6 +167,12 @@ describe('Phase 10 Media Devices, Error Classification & Grid Layout Utilities',
     assert.strictEqual(desktopProfile.videoEncoding.maxBitrate, 850_000);
     assert.strictEqual(desktopProfile.videoEncoding.maxFramerate, 24);
     assert.strictEqual(desktopProfile.screenShareEncoding.maxFramerate, 15);
+    assert.strictEqual(desktopProfile.audioPriority, 'high');
+    assert.strictEqual(desktopProfile.videoEncoding.priority, 'medium');
+    assert.strictEqual(desktopProfile.screenShareEncoding.priority, 'low');
+    assert.strictEqual(desktopProfile.audioCaptureLatencySec, 0.01);
+    assert.strictEqual(desktopProfile.audioPlayoutDelaySec, 0.04);
+    assert.strictEqual(desktopProfile.videoPlayoutDelaySec, 0.08);
     assert.deepStrictEqual(getPreferredCameraResolution(desktopUa), { width: 1280, height: 720 });
     assert.deepStrictEqual(getPreferredCameraFrameRate(desktopUa), { ideal: 24, max: 30 });
   });

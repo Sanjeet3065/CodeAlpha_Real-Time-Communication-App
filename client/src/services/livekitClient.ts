@@ -17,6 +17,7 @@ import {
   isAudioOutputSelectionSupported,
   isScreenShareSupported,
   parseLiveKitUserId,
+  type AdaptiveMediaPublishProfile,
 } from '../utils/mediaDevices.ts';
 import type {
   AttachableMediaTrack,
@@ -144,6 +145,47 @@ export function createInitialLiveKitMediaSnapshot(
     participants: [],
     screenShares: [],
   };
+}
+
+/**
+ * Applies low-latency WebRTC playoutDelayHint / jitterBufferTarget on subscribed
+ * remote audio and camera tracks without degrading screen-share text crispness.
+ */
+export function applyLowLatencyReceiverHint(
+  track: unknown,
+  source?: string,
+  profile: AdaptiveMediaPublishProfile = getAdaptiveMediaPublishProfile()
+): void {
+  if (!track || typeof track !== 'object') return;
+  const candidate = track as {
+    kind?: string;
+    setPlayoutDelay?: (delayInSeconds: number) => void;
+    receiver?: RTCRtpReceiver & { jitterBufferTarget?: number | null };
+  };
+
+  if (source === Track.Source.ScreenShare || source === 'screen_share') {
+    return;
+  }
+
+  const delaySec =
+    candidate.kind === 'audio'
+      ? profile.audioPlayoutDelaySec
+      : candidate.kind === 'video'
+        ? profile.videoPlayoutDelaySec
+        : null;
+
+  if (delaySec === null) return;
+
+  try {
+    if (typeof candidate.setPlayoutDelay === 'function') {
+      candidate.setPlayoutDelay(delaySec);
+    }
+    if (candidate.receiver && 'jitterBufferTarget' in candidate.receiver) {
+      candidate.receiver.jitterBufferTarget = Math.round(delaySec * 1000);
+    }
+  } catch {
+    // Ignore browser-specific receiver hint errors
+  }
 }
 
 function isAllowedWsUrl(url: string): boolean {
@@ -786,7 +828,11 @@ export class LiveKitRoomController {
 
     bind(RoomEvent.TrackPublished, sync);
     bind(RoomEvent.TrackUnpublished, sync);
-    bind(RoomEvent.TrackSubscribed, sync);
+    bind(RoomEvent.TrackSubscribed, (trackRaw?: unknown, publicationRaw?: unknown) => {
+      const source = (publicationRaw as { source?: string } | undefined)?.source;
+      applyLowLatencyReceiverHint(trackRaw, source);
+      sync();
+    });
     bind(RoomEvent.TrackUnsubscribed, sync);
     bind(RoomEvent.TrackMuted, sync);
     bind(RoomEvent.TrackUnmuted, sync);
@@ -913,14 +959,22 @@ export class LiveKitRoomController {
       }
     }
 
+    const initialPublishes: Array<Promise<unknown>> = [];
     if (this.intendedMicEnabled) {
-      await this.setMicrophoneEnabled(true, this.activeDeviceIds.audioinput || undefined);
+      initialPublishes.push(
+        this.setMicrophoneEnabled(true, this.activeDeviceIds.audioinput || undefined)
+      );
+    }
+    if (this.intendedCameraEnabled) {
+      initialPublishes.push(
+        this.setCameraEnabled(true, this.activeDeviceIds.videoinput || undefined)
+      );
+    }
+    if (initialPublishes.length > 0) {
+      await Promise.all(initialPublishes);
     }
     if (this.isDisposed || this.isTerminal || attemptId !== this.attemptCounter || this.activeRoom !== room) {
       return;
-    }
-    if (this.intendedCameraEnabled) {
-      await this.setCameraEnabled(true, this.activeDeviceIds.videoinput || undefined);
     }
 
     this.syncMediaFromRoom(room, attemptId);
@@ -941,18 +995,23 @@ export class LiveKitRoomController {
     }
 
     // Only republish if the user intended the track on AND no active track is currently published
+    const reconnectPublishes: Array<Promise<unknown>> = [];
     const micPub = findTrackPublication(room.localParticipant, Track.Source.Microphone);
     if (this.intendedMicEnabled && (!micPub?.track || micPub.isMuted)) {
-      await this.setMicrophoneEnabled(true, this.activeDeviceIds.audioinput || undefined);
-    }
-
-    if (this.isDisposed || this.isTerminal || attemptId !== this.attemptCounter || this.activeRoom !== room) {
-      return;
+      reconnectPublishes.push(
+        this.setMicrophoneEnabled(true, this.activeDeviceIds.audioinput || undefined)
+      );
     }
 
     const camPub = findTrackPublication(room.localParticipant, Track.Source.Camera);
     if (this.intendedCameraEnabled && (!camPub?.track || camPub.isMuted)) {
-      await this.setCameraEnabled(true, this.activeDeviceIds.videoinput || undefined);
+      reconnectPublishes.push(
+        this.setCameraEnabled(true, this.activeDeviceIds.videoinput || undefined)
+      );
+    }
+
+    if (reconnectPublishes.length > 0) {
+      await Promise.all(reconnectPublishes);
     }
   }
 
@@ -1479,7 +1538,10 @@ export class LiveKitRoomController {
               screenShareEncoding: mediaProfile.screenShareEncoding,
               screenShareSimulcastLayers: [VideoPresets.h360],
               degradationPreference: mediaProfile.degradationPreference,
-              audioPreset: AudioPresets.speech,
+              audioPreset: {
+                ...AudioPresets.speech,
+                priority: mediaProfile.audioPriority,
+              },
               dtx: mediaProfile.dtx,
               red: mediaProfile.red,
               stopMicTrackOnMute: mediaProfile.stopMicTrackOnMute,
@@ -1493,6 +1555,7 @@ export class LiveKitRoomController {
               noiseSuppression: true,
               autoGainControl: true,
               channelCount: 1,
+              latency: mediaProfile.audioCaptureLatencySec,
             },
           }) as unknown as LiveKitRoomLike);
 

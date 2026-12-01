@@ -17,6 +17,8 @@ export interface MaintainMediaPlaybackOptions {
 }
 
 const MAX_AUTO_RESUME_ATTEMPTS = 4;
+const RESUME_COOLDOWN_MS = 10_000;
+const FALLBACK_RECOVERY_DELAY_MS = 1_500;
 
 /**
  * Attaches any LiveKit `<video>` or `<audio>` track to its DOM element and keeps
@@ -31,6 +33,19 @@ export function attachMaintainMediaPlayback(
   const skipWhenHidden = options.skipWhenDocumentHidden ?? false;
   let disposed = false;
   let resumeAttempts = 0;
+  let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimers = () => {
+    if (cooldownTimer) {
+      clearTimeout(cooldownTimer);
+      cooldownTimer = null;
+    }
+    if (recoveryTimer) {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = null;
+    }
+  };
 
   const tryPlay = () => {
     if (disposed) return;
@@ -56,6 +71,7 @@ export function attachMaintainMediaPlayback(
 
   const onPlaying = () => {
     resumeAttempts = 0;
+    clearTimers();
   };
 
   const onCanPlayOrMetadata = () => {
@@ -65,10 +81,31 @@ export function attachMaintainMediaPlayback(
   };
 
   const onUnexpectedPause = () => {
-    if (disposed || resumeAttempts >= MAX_AUTO_RESUME_ATTEMPTS) return;
+    if (disposed) return;
     if (skipWhenHidden && typeof document !== 'undefined' && document.hidden) return;
     if (element.ended || !element.srcObject) return;
+
+    if (resumeAttempts >= MAX_AUTO_RESUME_ATTEMPTS) {
+      if (!recoveryTimer) {
+        recoveryTimer = setTimeout(() => {
+          recoveryTimer = null;
+          resumeAttempts = 0;
+          if (!disposed && element.paused) {
+            tryPlay();
+          }
+        }, FALLBACK_RECOVERY_DELAY_MS);
+      }
+      return;
+    }
+
     resumeAttempts += 1;
+    if (!cooldownTimer) {
+      cooldownTimer = setTimeout(() => {
+        cooldownTimer = null;
+        resumeAttempts = 0;
+      }, RESUME_COOLDOWN_MS);
+    }
+
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(tryPlay);
     } else {
@@ -79,6 +116,7 @@ export function attachMaintainMediaPlayback(
   const onVisibilityOrFocus = () => {
     if (typeof document !== 'undefined' && document.hidden) return;
     resumeAttempts = 0;
+    clearTimers();
     if (element.paused) {
       tryPlay();
     }
@@ -93,6 +131,7 @@ export function attachMaintainMediaPlayback(
   element.addEventListener('playing', onPlaying);
   element.addEventListener('loadedmetadata', onCanPlayOrMetadata);
   element.addEventListener('canplay', onCanPlayOrMetadata);
+  element.addEventListener('waiting', onCanPlayOrMetadata);
   element.addEventListener('stalled', onCanPlayOrMetadata);
   element.addEventListener('pause', onUnexpectedPause);
 
@@ -108,9 +147,11 @@ export function attachMaintainMediaPlayback(
 
   return () => {
     disposed = true;
+    clearTimers();
     element.removeEventListener('playing', onPlaying);
     element.removeEventListener('loadedmetadata', onCanPlayOrMetadata);
     element.removeEventListener('canplay', onCanPlayOrMetadata);
+    element.removeEventListener('waiting', onCanPlayOrMetadata);
     element.removeEventListener('stalled', onCanPlayOrMetadata);
     element.removeEventListener('pause', onUnexpectedPause);
     if (typeof document !== 'undefined') {
