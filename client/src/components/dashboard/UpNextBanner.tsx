@@ -146,8 +146,14 @@ export const UpNextBanner: React.FC<UpNextBannerProps> = ({ refreshKey = 0 }) =>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <Button type="button" variant="outline" size="sm" onClick={handleCopyInvite}>
+      <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleCopyInvite}
+          className="flex-1 sm:flex-initial justify-center"
+        >
           {copied ? (
             <span className="inline-flex items-center gap-1 text-[#2F6F68] dark:text-[#5FA399]">
               <Check className="w-3.5 h-3.5" />
@@ -166,6 +172,7 @@ export const UpNextBanner: React.FC<UpNextBannerProps> = ({ refreshKey = 0 }) =>
           variant="primary"
           size="sm"
           onClick={() => navigate(`/join/${nextMeeting.meetingCode}`)}
+          className="flex-1 sm:flex-initial justify-center"
           rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
         >
           Join Now

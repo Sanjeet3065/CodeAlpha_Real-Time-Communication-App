@@ -114,9 +114,9 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
   }, [fetchUpcoming, refreshKey]);
 
   return (
-    <Card className="p-5 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col flex-1 h-full">
+    <Card className="p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col flex-1 h-full">
       {/* Section Header */}
-      <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
         <h3 className="font-display text-base font-bold text-[#1F2428] dark:text-[#EAECEE]">
           Upcoming Meetings
         </h3>
@@ -210,7 +210,7 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
 
             return (
               <div key={meeting.id} className="pt-3 first:pt-0">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className="text-xs font-bold text-[#2F6F68] dark:text-[#5FA399] flex items-center gap-1">
@@ -247,12 +247,13 @@ export const UpcomingMeetingsSection: React.FC<UpcomingMeetingsSectionProps> = (
                   </div>
 
                   {/* Actions Column */}
-                  <div className="flex items-center gap-1.5 shrink-0 relative">
+                  <div className="flex items-center gap-1.5 shrink-0 relative w-full sm:w-auto justify-end sm:justify-start pt-2 sm:pt-0 border-t sm:border-t-0 border-[#DDDAD0]/60 dark:border-[#2B3038]">
                     <Button
                       type="button"
                       variant="primary"
                       size="sm"
                       onClick={() => navigate(`/lobby/${meeting.meetingCode}`)}
+                      className="flex-1 sm:flex-initial justify-center"
                     >
                       Join
                     </Button>

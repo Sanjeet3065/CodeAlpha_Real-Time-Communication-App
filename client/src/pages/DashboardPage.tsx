@@ -47,9 +47,9 @@ export const DashboardPage: React.FC = () => {
         onScheduleMeeting={() => setIsScheduleModalOpen(true)}
       />
 
-      {/* Video-First 2-Column Studio Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-        <div className="lg:col-span-7 flex flex-col">
+      {/* Video-First Responsive Studio Grid */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-stretch">
+        <div className="xl:col-span-7 flex flex-col">
           <UpcomingMeetingsSection
             onInstantMeeting={() => handleOpenInstant('')}
             onScheduleMeeting={() => setIsScheduleModalOpen(true)}
@@ -58,7 +58,7 @@ export const DashboardPage: React.FC = () => {
           />
         </div>
 
-        <div className="lg:col-span-5 flex flex-col gap-5 sm:gap-6">
+        <div className="xl:col-span-5 grid grid-cols-1 md:grid-cols-2 xl:flex xl:flex-col gap-4 sm:gap-5 lg:gap-6 items-stretch">
           <PreCallStudioWidget />
           <RecentActivityWidget
             refreshKey={scheduleRefreshKey}

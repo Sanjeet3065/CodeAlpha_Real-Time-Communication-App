@@ -303,16 +303,16 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
             </p>
           </div>
 
-          <div className="p-4 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2A2F37] rounded-xl text-left max-w-md mx-auto space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-3.5 sm:p-4 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2A2F37] rounded-xl text-left max-w-md mx-auto space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#555D66] dark:text-[#A3AAB2]">Meeting Code</span>
               <code className="text-[#2F6F68] dark:text-[#5FA399] font-mono font-bold">
                 {successMeeting.meetingCode}
               </code>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#555D66] dark:text-[#A3AAB2]">Scheduled Time</span>
-              <span className="text-[#1F2428] dark:text-[#EAECEE] text-right">
+              <span className="text-[#1F2428] dark:text-[#EAECEE] text-left sm:text-right">
                 {new Date(successMeeting.scheduledStartAt || '').toLocaleString([], {
                   dateStyle: 'medium',
                   timeStyle: 'short',
@@ -320,7 +320,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 ({successMeeting.scheduledTimeZone})
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#555D66] dark:text-[#A3AAB2]">Duration</span>
               <span className="text-[#1F2428] dark:text-[#EAECEE]">
                 {successMeeting.durationMinutes} minutes
@@ -336,7 +336,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
             </div>
           </div>
 
-          <div className="flex justify-center gap-3 pt-1">
+          <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 pt-1">
             <Button
               ref={copyJoinLinkBtnRef}
               type="button"
@@ -470,7 +470,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 pl-6">
+              <div className="flex flex-wrap gap-2 pl-0 sm:pl-6">
                 {dstOptions.map((opt) => {
                   const selected = dstOccurrence === opt.key;
                   return (
@@ -568,7 +568,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                   }
                 }}
                 placeholder="teammate@company.com"
-                className={cn(STUDIO_INPUT_CLASS, 'flex-1')}
+                className={cn(STUDIO_INPUT_CLASS, 'flex-1 min-w-0')}
               />
               <Button type="button" variant="outline" size="md" onClick={handleAddInvitee}>
                 Add

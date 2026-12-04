@@ -364,7 +364,7 @@ export const AuthGatewayPage: React.FC<AuthGatewayPageProps> = ({ initialMode = 
   const activeHighlight = AUTH_ANIMATED_HIGHLIGHTS[highlightIndex];
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden w-full bg-[#F3F2EE] dark:bg-[#141619] text-[#1F2428] dark:text-[#EAECEE] selection:bg-[#E2ECE9] selection:text-[#2F6F68] dark:selection:bg-[#1F302E] dark:selection:text-[#5FA399]">
+    <div className="min-h-[100dvh] flex flex-col overflow-x-clip w-full bg-[#F3F2EE] dark:bg-[#141619] text-[#1F2428] dark:text-[#EAECEE] selection:bg-[#E2ECE9] selection:text-[#2F6F68] dark:selection:bg-[#1F302E] dark:selection:text-[#5FA399]">
       {/* Skip to main form — visually hidden until focused */}
       <a
         href="#main-auth-form"

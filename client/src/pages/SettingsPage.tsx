@@ -271,12 +271,12 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left Column: Preferences Form */}
-        <div className="lg:col-span-8 space-y-6">
-          <form onSubmit={handleSave} className="space-y-6">
+        <div className="xl:col-span-8 space-y-5 sm:space-y-6">
+          <form onSubmit={handleSave} className="space-y-5 sm:space-y-6">
             {/* Audio & Video Defaults Card */}
-            <Card className="p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
+            <Card className="p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
               <h3 className="font-display text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] mb-1 flex items-center gap-2">
                 <Mic className="w-4 h-4 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
                 Audio & Video Meeting Defaults
@@ -308,7 +308,7 @@ export const SettingsPage: React.FC = () => {
             </Card>
 
             {/* Notifications Card */}
-            <Card className="p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
+            <Card className="p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
               <h3 className="font-display text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] mb-1 flex items-center gap-2">
                 <Bell className="w-4 h-4 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
                 Notification Audio & Alerts
@@ -328,7 +328,7 @@ export const SettingsPage: React.FC = () => {
             </Card>
 
             {/* Appearance Card */}
-            <Card className="p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
+            <Card className="p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
               <h3 className="font-display text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] mb-1 flex items-center gap-2">
                 <Sun className="w-4 h-4 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
                 Interface Appearance
@@ -401,9 +401,9 @@ export const SettingsPage: React.FC = () => {
           </form>
         </div>
 
-        {/* Right Column: Identity Card (Desktop / Laptop only — mobile accesses this from top-right profile menu) */}
-        <div className="hidden md:block lg:col-span-4 space-y-6">
-          <Card className="p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
+        {/* Right Column: Identity Card (Tablet & Desktop — mobile accesses this from top-right profile menu) */}
+        <div className="hidden md:block xl:col-span-4 space-y-5 sm:space-y-6">
+          <Card className="p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-sm font-bold text-[#1F2428] dark:text-[#EAECEE] flex items-center gap-2">
                 <User className="w-4 h-4 text-[#2F6F68] dark:text-[#5FA399]" aria-hidden="true" />
@@ -444,7 +444,7 @@ export const SettingsPage: React.FC = () => {
                 <span className="text-[#555D66] dark:text-[#A3AAB2] block text-[11px]">
                   Email Address
                 </span>
-                <span className="font-mono text-[#1F2428] dark:text-[#EAECEE]">
+                <span className="font-mono text-[#1F2428] dark:text-[#EAECEE] break-all">
                   {user?.email}
                 </span>
               </div>

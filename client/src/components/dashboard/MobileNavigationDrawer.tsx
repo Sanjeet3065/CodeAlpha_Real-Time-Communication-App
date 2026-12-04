@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AppSidebar } from './AppSidebar';
 import { X } from 'lucide-react';
+import { acquireModalLock, releaseModalLock } from '@/components/ui/modalStack';
 
 interface MobileNavigationDrawerProps {
   isOpen: boolean;
@@ -13,18 +14,32 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
 }) => {
   const drawerRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (isOpen) {
       prevFocusRef.current = document.activeElement as HTMLElement | null;
-      document.body.style.overflow = 'hidden';
+      acquireModalLock('mobile-nav-drawer');
+      const mediaQuery =
+        typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
+      const handleViewportChange = (event: MediaQueryListEvent) => {
+        if (event.matches) {
+          onCloseRef.current();
+        }
+      };
+      mediaQuery?.addEventListener?.('change', handleViewportChange);
+
       const timer = setTimeout(() => {
         const closeBtn = drawerRef.current?.querySelector<HTMLButtonElement>('button[data-drawer-close="true"]');
         closeBtn?.focus();
       }, 50);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        mediaQuery?.removeEventListener?.('change', handleViewportChange);
+        releaseModalLock('mobile-nav-drawer');
+      };
     } else {
-      document.body.style.overflow = '';
       if (prevFocusRef.current && typeof prevFocusRef.current.focus === 'function') {
         prevFocusRef.current.focus();
       }
@@ -84,9 +99,9 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
       {/* Drawer */}
       <div
         ref={drawerRef}
-        className="fixed inset-y-0 left-0 w-72 bg-[#FAF9F6] dark:bg-[#1C1F24] shadow-2xl flex flex-col z-10 duration-200"
+        className="fixed inset-y-0 left-0 w-72 max-w-[85vw] h-[100dvh] bg-[#FAF9F6] dark:bg-[#1C1F24] shadow-2xl flex flex-col z-10 duration-200"
       >
-        <div className="absolute top-4 right-3 z-10">
+        <div className="absolute top-3 right-3 z-10">
           <button
             type="button"
             data-drawer-close="true"
@@ -98,7 +113,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
           </button>
         </div>
 
-        <AppSidebar onCloseMobile={onClose} className="w-full border-r-0" />
+        <AppSidebar onCloseMobile={onClose} className="!w-full border-r-0" />
       </div>
     </div>
   );

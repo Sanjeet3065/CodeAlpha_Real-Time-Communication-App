@@ -289,15 +289,15 @@ export const MeetingsPage: React.FC = () => {
   return (
     <DashboardLayout title="Meetings">
       {/* Top Toolbar: Tabs + Quick Actions */}
-      <Card className="p-3 sm:p-4 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <Card className="p-3 sm:p-4 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl mb-5 sm:mb-6">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           {/* Segmented Tab Switcher */}
-          <div className="inline-flex items-center p-1 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl self-start">
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center p-1 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl sm:self-start">
             <button
               type="button"
               onClick={() => switchTab('scheduled')}
               className={cn(
-                'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                'inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
                 activeTab === 'scheduled'
                   ? 'bg-[#FAF9F6] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] shadow-cly-sm'
                   : 'text-[#555D66] dark:text-[#A3AAB2] hover:text-[#1F2428] dark:hover:text-[#EAECEE]'
@@ -314,7 +314,7 @@ export const MeetingsPage: React.FC = () => {
               type="button"
               onClick={() => switchTab('history')}
               className={cn(
-                'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                'inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
                 activeTab === 'history'
                   ? 'bg-[#FAF9F6] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] shadow-cly-sm'
                   : 'text-[#555D66] dark:text-[#A3AAB2] hover:text-[#1F2428] dark:hover:text-[#EAECEE]'
@@ -330,12 +330,13 @@ export const MeetingsPage: React.FC = () => {
           </div>
 
           {/* Quick Actions */}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="grid grid-cols-2 mobile-sm:grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setIsJoinModalOpen(true)}
+              className="justify-center"
               leftIcon={<KeyRound className="w-3.5 h-3.5" aria-hidden="true" />}
             >
               Join
@@ -345,6 +346,7 @@ export const MeetingsPage: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => setIsInstantModalOpen(true)}
+              className="justify-center"
               leftIcon={<Video className="w-3.5 h-3.5" aria-hidden="true" />}
             >
               Instant
@@ -354,6 +356,7 @@ export const MeetingsPage: React.FC = () => {
               variant="primary"
               size="sm"
               onClick={() => setIsScheduleModalOpen(true)}
+              className="col-span-2 mobile-sm:col-span-1 justify-center"
               leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
             >
               Schedule
@@ -384,7 +387,7 @@ export const MeetingsPage: React.FC = () => {
               </Button>
             </Card>
           ) : upcomingMeetings.length === 0 ? (
-            <Card className="p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[380px]">
+            <Card className="p-6 sm:p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[340px] sm:min-h-[380px]">
               <div className="w-16 h-16 rounded-2xl bg-[#E2ECE9] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] flex items-center justify-center mb-4">
                 <Calendar className="w-8 h-8" aria-hidden="true" />
               </div>
@@ -433,7 +436,7 @@ export const MeetingsPage: React.FC = () => {
                 return (
                   <Card
                     key={m.id}
-                    className="p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] border-l-2 border-l-[#2F6F68] dark:border-l-[#5FA399] shadow-cly-sm rounded-2xl hover:border-[#2F6F68]/40 dark:hover:border-[#5FA399]/40 transition-all"
+                    className="p-4 sm:p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] border-l-2 border-l-[#2F6F68] dark:border-l-[#5FA399] shadow-cly-sm rounded-2xl hover:border-[#2F6F68]/40 dark:hover:border-[#5FA399]/40 transition-all"
                   >
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                       {/* Left Info */}
@@ -536,7 +539,7 @@ export const MeetingsPage: React.FC = () => {
 
               {/* Pagination */}
               {upcomingTotalPages > 1 && (
-                <div className="flex items-center justify-between pt-4 px-2">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 px-2">
                   <span className="text-xs text-[#555D66] dark:text-[#A3AAB2]">
                     Page {upcomingPage} of {upcomingTotalPages}
                   </span>
@@ -596,9 +599,9 @@ export const MeetingsPage: React.FC = () => {
 
           {/* History Filters Toolbar */}
           <Card className="p-3.5 sm:p-4 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 items-center">
               {/* Search Bar */}
-              <div className="col-span-2 sm:col-span-1 relative">
+              <div className="col-span-1 relative">
                 <Search
                   className="w-4 h-4 text-[#636B74] dark:text-[#A3AAB2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
@@ -650,7 +653,7 @@ export const MeetingsPage: React.FC = () => {
               </div>
 
               {/* Sort Order */}
-              <div className="col-span-2 sm:col-span-1">
+              <div className="col-span-1">
                 <select
                   value={historySortOrder}
                   onChange={(e) => setHistorySortOrder(e.target.value as 'desc' | 'asc')}
@@ -685,7 +688,7 @@ export const MeetingsPage: React.FC = () => {
               </Button>
             </Card>
           ) : historyMeetings.length === 0 ? (
-            <Card className="p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[380px]">
+            <Card className="p-6 sm:p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[340px] sm:min-h-[380px]">
               <div className="w-16 h-16 rounded-2xl bg-[#F3F2EE] dark:bg-[#141619] text-[#636B74] dark:text-[#A3AAB2] flex items-center justify-center mb-4">
                 <History className="w-8 h-8" aria-hidden="true" />
               </div>
@@ -871,7 +874,7 @@ export const MeetingsPage: React.FC = () => {
 
               {/* History Pagination */}
               {historyTotalPages > 1 && (
-                <div className="flex items-center justify-between pt-4 px-2">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 px-2">
                   <span className="text-xs text-[#555D66] dark:text-[#A3AAB2]">
                     Page {historyPage} of {historyTotalPages}
                   </span>
@@ -939,7 +942,7 @@ export const MeetingsPage: React.FC = () => {
                   {selectedHistoryDetails.meeting.description}
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2 pt-2 text-[11px] border-t border-[#DDDAD0] dark:border-[#2B3038]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-[11px] border-t border-[#DDDAD0] dark:border-[#2B3038]">
                 <div>
                   <span className="font-semibold text-[#555D66] dark:text-[#A3AAB2]">Host: </span>
                   <span>{selectedHistoryDetails.meeting.hostName}</span>
@@ -965,7 +968,7 @@ export const MeetingsPage: React.FC = () => {
               </h4>
               <div className="border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl overflow-hidden divide-y divide-[#DDDAD0]/70 dark:divide-[#2B3038]">
                 {selectedHistoryDetails.participants.map((p, idx) => (
-                  <div key={idx} className="p-2.5 flex items-center justify-between text-[11px]">
+                  <div key={idx} className="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
                     <div>
                       <span className="font-semibold text-[#1F2428] dark:text-[#EAECEE] block">
                         {p.displayName}
@@ -974,7 +977,7 @@ export const MeetingsPage: React.FC = () => {
                         {p.role}
                       </span>
                     </div>
-                    <div className="text-right text-[10px] text-[#555D66] dark:text-[#A3AAB2]">
+                    <div className="text-left sm:text-right text-[10px] text-[#555D66] dark:text-[#A3AAB2]">
                       {p.joinedAt ? (
                         <span>
                           Joined:{' '}

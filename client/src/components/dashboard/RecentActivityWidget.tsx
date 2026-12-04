@@ -73,8 +73,8 @@ export const RecentActivityWidget: React.FC<RecentActivityWidgetProps> = ({
   };
 
   return (
-    <Card className="p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col flex-1">
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
+    <Card className="p-4 sm:p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-[#E2ECE9] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] flex items-center justify-center shrink-0">
             <Activity className="w-3.5 h-3.5" aria-hidden="true" />
@@ -113,7 +113,7 @@ export const RecentActivityWidget: React.FC<RecentActivityWidgetProps> = ({
           {activities.map((act) => (
             <div
               key={act.id}
-              className="p-2.5 rounded-xl bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0]/70 dark:border-[#2B3038] flex items-center justify-between gap-2.5"
+              className="p-2.5 rounded-xl bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0]/70 dark:border-[#2B3038] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
             >
               <Link to="/meetings/history" className="min-w-0 flex-1 group">
                 <div className="flex items-center gap-1.5">
@@ -124,7 +124,7 @@ export const RecentActivityWidget: React.FC<RecentActivityWidgetProps> = ({
                     {act.type === 'meeting_hosted' ? 'Host' : 'Attended'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-[#7C848D] dark:text-[#8E96A0] mt-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#7C848D] dark:text-[#8E96A0] mt-1">
                   <span>
                     {new Date(act.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                   </span>
@@ -133,7 +133,7 @@ export const RecentActivityWidget: React.FC<RecentActivityWidgetProps> = ({
                 </div>
               </Link>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center justify-end gap-1 shrink-0">
                 {act.meetingCode && (
                   <button
                     type="button"

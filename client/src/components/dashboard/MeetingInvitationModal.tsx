@@ -163,7 +163,7 @@ export const MeetingInvitationModal: React.FC<MeetingInvitationModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -218,6 +218,7 @@ export const MeetingInvitationModal: React.FC<MeetingInvitationModalProps> = ({
               variant="primary"
               size="sm"
               onClick={handleOpenRoom}
+              className="w-full sm:w-auto justify-center"
               rightIcon={<ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />}
             >
               Open Room

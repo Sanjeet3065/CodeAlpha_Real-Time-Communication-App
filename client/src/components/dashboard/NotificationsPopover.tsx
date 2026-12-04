@@ -149,7 +149,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
       ref={panelRef}
       role="region"
       aria-label="Notifications"
-      className="fixed top-16 left-3 right-3 sm:left-auto sm:right-6 sm:w-96 z-dropdown rounded-xl shadow-cly-lg bg-[#FAF9F6] dark:bg-[#1C1F24] border border-[#DDDAD0] dark:border-[#2B3038] focus:outline-none cly-animate-popover max-h-[80vh] flex flex-col overflow-hidden"
+      className="fixed top-16 left-3 right-3 sm:left-auto sm:right-5 xl:right-8 sm:w-96 z-dropdown rounded-xl shadow-cly-lg bg-[#FAF9F6] dark:bg-[#1C1F24] border border-[#DDDAD0] dark:border-[#2B3038] focus:outline-none cly-animate-popover max-h-[min(80dvh,calc(100dvh-5rem))] flex flex-col overflow-hidden"
     >
       {/* Popover Header */}
       <div className="flex items-center justify-between p-3.5 border-b border-[#DDDAD0] dark:border-[#2B3038] bg-[#F3F2EE] dark:bg-[#141619] shrink-0">

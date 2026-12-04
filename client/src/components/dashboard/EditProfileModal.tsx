@@ -235,18 +235,18 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       bodyClassName="p-0 flex flex-col overflow-hidden"
     >
       {/* Switcher Tabs */}
-      <div className="px-6 pt-3 pb-3 border-b border-[#DDDAD0] dark:border-[#2B3038] bg-[#FAF9F6] dark:bg-[#1C1F24] shrink-0">
+      <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-[#DDDAD0] dark:border-[#2B3038] bg-[#FAF9F6] dark:bg-[#1C1F24] shrink-0">
         <div
           role="tablist"
           aria-label="Profile sections"
-          className="inline-flex items-center p-1 rounded-xl bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] gap-1"
+          className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] gap-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'profile'}
             onClick={() => setActiveTab('profile')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] ${
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] ${
               activeTab === 'profile'
                 ? 'bg-[#FAF9F6] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] shadow-cly-sm'
                 : 'text-[#646D77] dark:text-[#A3AAB2] hover:text-[#1F2428] dark:hover:text-[#EAECEE]'
@@ -260,7 +260,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             role="tab"
             aria-selected={activeTab === 'security'}
             onClick={() => setActiveTab('security')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] ${
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399] ${
               activeTab === 'security'
                 ? 'bg-[#FAF9F6] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] shadow-cly-sm'
                 : 'text-[#646D77] dark:text-[#A3AAB2] hover:text-[#1F2428] dark:hover:text-[#EAECEE]'
@@ -273,7 +273,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="p-6 overflow-y-auto cly-scrollbar flex-1 space-y-5">
+      <div className="p-4 sm:p-6 overflow-y-auto cly-scrollbar flex-1 space-y-5">
         {activeTab === 'profile' ? (
           <form onSubmit={handleSaveProfile} className="space-y-4">
             {/* Live Identity Preview + Badge Color */}

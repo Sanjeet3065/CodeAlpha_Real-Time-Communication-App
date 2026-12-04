@@ -17,7 +17,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F3F2EE] dark:bg-[#141619] flex overflow-x-hidden">
+    <div className="min-h-[100dvh] bg-[#F3F2EE] dark:bg-[#141619] flex overflow-x-clip">
       {/* Skip to Content for WCAG 2.2 AA Accessibility */}
       <a
         href="#dashboard-main-content"
@@ -27,7 +27,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </a>
 
       {/* Desktop Persistent Sidebar */}
-      <div className="hidden lg:block lg:flex-shrink-0 sticky top-0 h-screen">
+      <div className="hidden lg:flex lg:flex-col lg:flex-shrink-0 sticky top-0 self-start h-[100dvh] z-20">
         <AppSidebar />
       </div>
 
@@ -38,7 +38,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       />
 
       {/* Main Content Area with Header */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
         <DashboardHeader
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           title={title}
@@ -48,7 +48,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <main
           id="dashboard-main-content"
           tabIndex={-1}
-          className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1380px] w-full mx-auto outline-none"
+          className="flex-1 p-3.5 sm:p-5 md:p-6 lg:p-7 max-w-[1380px] w-full mx-auto outline-none"
         >
           {children}
         </main>

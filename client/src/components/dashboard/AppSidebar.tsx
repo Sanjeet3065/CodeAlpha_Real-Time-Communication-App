@@ -62,12 +62,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ onCloseMobile, className
 
   return (
     <aside
-      className={`w-64 bg-[#FAF9F6] dark:bg-[#1C1F24] border-r border-[#DDDAD0] dark:border-[#2B3038] flex flex-col justify-between h-full select-none ${className}`}
+      className={`w-60 xl:w-64 bg-[#FAF9F6] dark:bg-[#1C1F24] border-r border-[#DDDAD0] dark:border-[#2B3038] flex flex-col justify-between h-full min-h-0 select-none ${className}`}
       aria-label="Sidebar Navigation"
     >
-      {/* Top Branding Section */}
-      <div>
-        <div className="h-16 px-5 flex items-center border-b border-[#DDDAD0] dark:border-[#2B3038]">
+      {/* Top Branding Section + Scrollable Navigation */}
+      <div className="flex-1 min-h-0 flex flex-col">
+        <div className="h-16 px-5 flex items-center border-b border-[#DDDAD0] dark:border-[#2B3038] shrink-0">
           <Link
             to="/dashboard"
             onClick={onCloseMobile}
@@ -86,7 +86,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ onCloseMobile, className
         </div>
 
         {/* Primary Navigation Links */}
-        <nav className="p-4 space-y-1.5" aria-label="Main Navigation">
+        <nav className="p-4 space-y-1.5 flex-1 min-h-0 overflow-y-auto cly-scrollbar" aria-label="Main Navigation">
           {navigationItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -130,7 +130,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ onCloseMobile, className
       </div>
 
       {/* Bottom Compact User Profile Link */}
-      <div className="p-4 border-t border-[#DDDAD0] dark:border-[#2B3038]">
+      <div className="p-4 border-t border-[#DDDAD0] dark:border-[#2B3038] shrink-0">
         <Link
           to="/settings"
           onClick={onCloseMobile}

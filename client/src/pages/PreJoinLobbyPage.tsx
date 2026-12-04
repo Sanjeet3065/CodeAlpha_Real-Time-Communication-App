@@ -278,35 +278,36 @@ export const PreJoinLobbyPage: React.FC = () => {
   const combinedMediaError = preview.cameraError || preview.micError;
 
   return (
-    <div className="min-h-screen bg-[#F3F2EE] dark:bg-[#141619] text-[#1F2428] dark:text-[#EAECEE] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#F3F2EE] dark:bg-[#141619] text-[#1F2428] dark:text-[#EAECEE] flex flex-col overflow-x-clip">
       {/* Top Brand Header */}
-      <header className="bg-[#FAF9F6] dark:bg-[#1C1F24] border-b border-[#DDDAD0] dark:border-[#2B3038] px-4 sm:px-6 py-3.5">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-[#FAF9F6]/95 dark:bg-[#1C1F24]/95 backdrop-blur-md border-b border-[#DDDAD0] dark:border-[#2B3038] px-3.5 sm:px-6 py-3">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           <Link
             to="/dashboard"
             onClick={() => preview.releaseAllPreviewTracks()}
-            className="flex items-center gap-2.5 group rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2F6F68] dark:focus:ring-[#5FA399]"
+            className="flex items-center gap-2 sm:gap-2.5 min-w-0 group rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2F6F68] dark:focus:ring-[#5FA399]"
           >
             <BrandMark />
-            <div className="flex flex-col">
-              <span className="font-display font-extrabold text-base tracking-tight text-[#1F2428] dark:text-[#EAECEE] leading-none">
+            <div className="flex flex-col min-w-0">
+              <span className="font-display font-extrabold text-sm sm:text-base tracking-tight text-[#1F2428] dark:text-[#EAECEE] leading-none truncate">
                 CONNECTLY
               </span>
-              <span className="text-[10px] font-medium text-[#646D77] dark:text-[#8E96A0] mt-0.5 leading-none">
+              <span className="text-[10px] font-medium text-[#646D77] dark:text-[#8E96A0] mt-0.5 leading-none truncate">
                 Green Room
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <ThemeToggle variant="compact" />
             <Link
               to="/dashboard"
               onClick={() => preview.releaseAllPreviewTracks()}
-              className="text-xs font-semibold text-[#555D66] dark:text-[#A3AAB2] hover:text-[#2F6F68] dark:hover:text-[#5FA399] inline-flex items-center gap-1.5 transition-colors"
+              className="text-xs font-semibold text-[#555D66] dark:text-[#A3AAB2] hover:text-[#2F6F68] dark:hover:text-[#5FA399] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Dashboard</span>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden mobile-sm:inline">Back to Dashboard</span>
+            <span className="mobile-sm:hidden">Back</span>
           </Link>
           </div>
         </div>
@@ -454,13 +455,13 @@ export const PreJoinLobbyPage: React.FC = () => {
                   )}
 
                   {/* Subtle Bottom Preview Overlay Bar */}
-                  <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#111316]/80 border border-white/10 text-xs font-medium text-white truncate">
+                  <div className="absolute bottom-2 inset-x-2 sm:bottom-3 sm:inset-x-3 flex items-center justify-between gap-2">
+                    <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-[#111316]/80 border border-white/10 text-xs font-medium text-white truncate max-w-[110px] sm:max-w-[200px]">
                       {userDisplayName}
                       {metadata.isHost ? ' · Host' : ''}
                     </span>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
                         type="button"
                         data-prejoin-control="toggle-mic"
@@ -468,7 +469,7 @@ export const PreJoinLobbyPage: React.FC = () => {
                         aria-label={preview.micEnabled ? 'Mute microphone' : 'Enable microphone'}
                         disabled={preview.isBusyMic}
                         onClick={() => void preview.toggleMic()}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 ${
                           preview.micEnabled
                             ? 'bg-[#111316]/85 border-white/15 text-white hover:bg-[#1C1F24]'
                             : 'bg-[#C24D4D]/90 border-rose-300/40 text-white hover:bg-[#A63D3D]'
@@ -491,7 +492,7 @@ export const PreJoinLobbyPage: React.FC = () => {
                         aria-label={preview.cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
                         disabled={preview.isBusyCamera}
                         onClick={() => void preview.toggleCamera()}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-[#5FA399] disabled:opacity-50 ${
                           preview.cameraEnabled
                             ? 'bg-[#111316]/85 border-white/15 text-white hover:bg-[#1C1F24]'
                             : 'bg-[#C24D4D]/90 border-rose-300/40 text-white hover:bg-[#A63D3D]'
@@ -681,7 +682,7 @@ export const PreJoinLobbyPage: React.FC = () => {
                   </div>
 
                   {/* Copy Code & Invitation Link */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-1 mobile-sm:grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => copyValue(metadata.meeting.meetingCode, 'code')}

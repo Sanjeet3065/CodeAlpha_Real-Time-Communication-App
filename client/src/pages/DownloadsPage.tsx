@@ -188,10 +188,10 @@ export const DownloadsPage: React.FC = () => {
       </div>
 
       {/* Filter and Search Bar */}
-      <Card className="p-3.5 sm:p-4 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl mb-6">
-        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 sm:gap-3">
+      <Card className="p-3.5 sm:p-4 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl mb-5 sm:mb-6">
+        <div className="grid grid-cols-1 mobile-sm:grid-cols-2 md:grid-cols-12 gap-2.5 sm:gap-3">
           {/* Search Input */}
-          <div className="col-span-2 sm:col-span-6 relative">
+          <div className="col-span-1 mobile-sm:col-span-2 md:col-span-6 relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#636B74] dark:text-[#A3AAB2]">
               <Search className="w-4 h-4" aria-hidden="true" />
             </div>
@@ -206,7 +206,7 @@ export const DownloadsPage: React.FC = () => {
           </div>
 
           {/* Associated Meeting Filter */}
-          <div className="sm:col-span-3">
+          <div className="col-span-1 md:col-span-3">
             <select
               value={selectedMeeting}
               onChange={(e) => setSelectedMeeting(e.target.value)}
@@ -226,7 +226,7 @@ export const DownloadsPage: React.FC = () => {
           </div>
 
           {/* File Type Filter */}
-          <div className="sm:col-span-3">
+          <div className="col-span-1 md:col-span-3">
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
@@ -374,17 +374,17 @@ export const DownloadsPage: React.FC = () => {
                       <td className="py-3 px-4">
                         <span className="text-[#555D66] dark:text-[#A3AAB2]">{file.sharedBy.name}</span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#555D66] dark:text-[#A3AAB2]">
+                      <td className="py-3 px-4 font-mono text-[#555D66] dark:text-[#A3AAB2] whitespace-nowrap">
                         {formatBytes(file.sizeBytes)}
                       </td>
-                      <td className="py-3 px-4 text-[#555D66] dark:text-[#A3AAB2]">
+                      <td className="py-3 px-4 text-[#555D66] dark:text-[#A3AAB2] whitespace-nowrap">
                         {new Date(file.sharedAt).toLocaleDateString(undefined, {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',
                         })}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -504,7 +504,7 @@ export const DownloadsPage: React.FC = () => {
           </div>
         </Card>
       ) : files.length === 0 && !hasActiveFilters ? (
-        <Card className="p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[380px]">
+        <Card className="p-6 sm:p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[340px] sm:min-h-[380px]">
           <div className="w-16 h-16 rounded-2xl bg-[#E2ECE9] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] flex items-center justify-center mb-4">
             <FolderDown className="w-8 h-8" aria-hidden="true" />
           </div>
@@ -531,7 +531,7 @@ export const DownloadsPage: React.FC = () => {
           </div>
         </Card>
       ) : (
-        <Card className="p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[320px]">
+        <Card className="p-6 sm:p-12 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl text-center flex flex-col items-center justify-center min-h-[300px] sm:min-h-[320px]">
           <div className="w-14 h-14 rounded-2xl bg-[#F3F2EE] dark:bg-[#141619] text-[#636B74] dark:text-[#A3AAB2] flex items-center justify-center mb-4">
             <Search className="w-7 h-7" aria-hidden="true" />
           </div>

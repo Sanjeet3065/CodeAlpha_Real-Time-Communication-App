@@ -178,4 +178,66 @@ describe('Dashboard Utilities & Data Contracts', () => {
       'MeetingsPage should sync Past History tab to /meetings/history and wire selective deletion'
     );
   });
+
+  it('should keep navbar sticky and sidebar viewport-pinned without breaking overflow ancestors', () => {
+    const libDir = import.meta.dirname;
+    const globalsCss = fs.readFileSync(path.resolve(libDir, '../styles/globals.css'), 'utf8');
+    const dashboardLayout = fs.readFileSync(
+      path.resolve(libDir, '../components/dashboard/DashboardLayout.tsx'),
+      'utf8'
+    );
+    const sidebar = fs.readFileSync(
+      path.resolve(libDir, '../components/dashboard/AppSidebar.tsx'),
+      'utf8'
+    );
+    const header = fs.readFileSync(
+      path.resolve(libDir, '../components/dashboard/DashboardHeader.tsx'),
+      'utf8'
+    );
+    const quickBar = fs.readFileSync(
+      path.resolve(libDir, '../components/dashboard/QuickActionBar.tsx'),
+      'utf8'
+    );
+    const dashboardPage = fs.readFileSync(
+      path.resolve(libDir, '../pages/DashboardPage.tsx'),
+      'utf8'
+    );
+    const authGateway = fs.readFileSync(
+      path.resolve(libDir, '../pages/AuthGatewayPage.tsx'),
+      'utf8'
+    );
+
+    assert.ok(
+      globalsCss.includes('overflow-x: clip;') && !globalsCss.includes('overflow-x: hidden;'),
+      'globals.css must use overflow-x: clip instead of overflow-x: hidden so position: sticky works'
+    );
+    assert.ok(
+      dashboardLayout.includes('overflow-x-clip') && !dashboardLayout.includes('overflow-x-hidden'),
+      'DashboardLayout must use overflow-x-clip so sticky header and sidebar never detach on scroll'
+    );
+    assert.ok(
+      dashboardLayout.includes('sticky top-0 self-start') && dashboardLayout.includes('h-[100dvh]'),
+      'DashboardLayout desktop sidebar wrapper must stay viewport-pinned with sticky top-0 self-start h-[100dvh]'
+    );
+    assert.ok(
+      sidebar.includes('overflow-y-auto') && sidebar.includes('min-h-0'),
+      'AppSidebar must allow internal nav scrolling on short screens while keeping header and profile anchored'
+    );
+    assert.ok(
+      header.includes('sticky top-0') && header.includes('header-mobile-command-listbox'),
+      'DashboardHeader must stay sticky and expose mobile/tablet quick search overlay'
+    );
+    assert.ok(
+      quickBar.includes('md:grid-cols-2 xl:grid-cols-3'),
+      'QuickActionBar must expand across 2 cols on tablet/small laptop before switching to 3 cols at xl'
+    );
+    assert.ok(
+      dashboardPage.includes('xl:grid-cols-12') && dashboardPage.includes('md:grid-cols-2'),
+      'DashboardPage must arrange widgets in 2 cols at md/lg before 7/5 split at xl'
+    );
+    assert.ok(
+      authGateway.includes('overflow-x-clip') && !authGateway.includes('overflow-x-hidden'),
+      'AuthGatewayPage must use overflow-x-clip so its sticky navbar sticks reliably'
+    );
+  });
 });

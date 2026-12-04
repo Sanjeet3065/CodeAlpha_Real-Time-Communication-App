@@ -217,7 +217,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-modal flex items-center justify-center p-4 bg-[#141619]/60 dark:bg-black/75 cly-animate-fade"
+      className="fixed inset-0 z-modal flex items-center justify-center p-3 sm:p-4 bg-[#141619]/60 dark:bg-black/75 cly-animate-fade"
     >
       <div
         ref={dialogRef}
@@ -228,7 +228,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         {...restDialogProps}
         aria-describedby={describedBy}
         className={cn(
-          'w-full rounded-2xl overflow-hidden flex flex-col max-h-[calc(100vh-2rem)] outline-none cly-animate-modal',
+          'w-full rounded-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] outline-none cly-animate-modal',
           SIZE_CLASSES[size],
           styles.card,
           className,
@@ -237,7 +237,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       >
         <div
           className={cn(
-            'flex items-center justify-between gap-3 px-6 py-4 shrink-0',
+            'flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 shrink-0',
             styles.header,
             headerClassName
           )}
@@ -286,12 +286,12 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           </div>
         </div>
 
-        <div className={cn('flex-1 overflow-y-auto cly-scrollbar p-6', bodyClassName)}>
+        <div className={cn('flex-1 overflow-y-auto cly-scrollbar p-4 sm:p-6', bodyClassName)}>
           {children}
         </div>
 
         {footer && (
-          <div className={cn('px-6 py-3.5 shrink-0', styles.footer, footerClassName)}>
+          <div className={cn('px-4 sm:px-6 py-3 sm:py-3.5 shrink-0', styles.footer, footerClassName)}>
             {footer}
           </div>
         )}

@@ -268,8 +268,8 @@ export const PreCallStudioWidget: React.FC = () => {
   };
 
   return (
-    <Card className="p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col">
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
+    <Card className="p-4 sm:p-5 bg-[#FAF9F6] dark:bg-[#1C1F24] border-[#DDDAD0] dark:border-[#2B3038] shadow-cly-sm rounded-2xl flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#DDDAD0]/80 dark:border-[#2B3038]">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-[#E2ECE9] dark:bg-[#1F302E] text-[#2F6F68] dark:text-[#5FA399] flex items-center justify-center shrink-0">
             <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
@@ -294,7 +294,7 @@ export const PreCallStudioWidget: React.FC = () => {
       </div>
 
       {/* Synced Join Defaults */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 mobile-sm:grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => void handleToggleDefault('audio')}

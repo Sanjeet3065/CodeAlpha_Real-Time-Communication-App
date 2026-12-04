@@ -12,8 +12,8 @@ export const NotFoundPage: React.FC = () => {
   const navigate = useSafeNavigate();
 
   return (
-    <div className="min-h-screen bg-[#F3F2EE] dark:bg-[#141619] flex flex-col">
-      <header className="w-full h-16 px-4 sm:px-6 flex items-center justify-between border-b border-[#DDDAD0]/80 dark:border-[#2B3038] bg-[#FAF9F6]/90 dark:bg-[#1C1F24]/90 backdrop-blur-sm">
+    <div className="min-h-[100dvh] bg-[#F3F2EE] dark:bg-[#141619] flex flex-col overflow-x-clip">
+      <header className="sticky top-0 z-30 w-full h-16 px-4 sm:px-6 flex items-center justify-between border-b border-[#DDDAD0]/80 dark:border-[#2B3038] bg-[#FAF9F6]/95 dark:bg-[#1C1F24]/95 backdrop-blur-md">
         <Link
           to="/dashboard"
           className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6F68] dark:focus-visible:ring-[#5FA399]"

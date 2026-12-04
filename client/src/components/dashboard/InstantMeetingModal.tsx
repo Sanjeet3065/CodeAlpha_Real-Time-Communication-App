@@ -179,7 +179,7 @@ export const InstantMeetingModal: React.FC<InstantMeetingModalProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancel
             </Button>
@@ -209,7 +209,7 @@ export const InstantMeetingModal: React.FC<InstantMeetingModalProps> = ({
 
           <div className="space-y-2.5">
             <div className="flex items-center gap-2">
-              <code className="flex-1 px-3.5 py-2.5 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl font-mono text-sm font-semibold text-[#1F2428] dark:text-[#EAECEE] tracking-wider">
+              <code className="flex-1 min-w-0 truncate px-3.5 py-2.5 bg-[#F3F2EE] dark:bg-[#141619] border border-[#DDDAD0] dark:border-[#2B3038] rounded-xl font-mono text-sm font-semibold text-[#1F2428] dark:text-[#EAECEE] tracking-wider">
                 {createdMeeting.meetingCode}
               </code>
               <Button
@@ -262,7 +262,7 @@ export const InstantMeetingModal: React.FC<InstantMeetingModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Close
             </Button>

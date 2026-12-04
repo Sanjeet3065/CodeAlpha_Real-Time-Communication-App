@@ -252,7 +252,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 pl-6">
+              <div className="flex flex-wrap gap-2 pl-0 sm:pl-6">
                 {dstOptions.map((opt) => {
                   const selected = dstOccurrence === opt.key;
                   return (
